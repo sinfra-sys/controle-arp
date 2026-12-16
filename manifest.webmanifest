@@ -1,6 +1,6 @@
 {
-  "name": "Controle de ARPs e Demandas",
-  "short_name": "Controle ARP",
+  "name": "Painel SUBINF/TJRR",
+  "short_name": "Painel SUBINF",
   "description": "Atas de Registro de Preços, notas de empenho, ordens de fornecimento e demandas do setor.",
   "lang": "pt-BR",
   "start_url": "./#home",

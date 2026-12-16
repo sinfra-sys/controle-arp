@@ -1,4 +1,4 @@
-# Controle de ARPs e Demandas
+# Painel SUBINF/TJRR
 
 Aplicativo web (PWA) para controlar **Atas de Registro de Preços**, **notas de empenho**, **ordens de fornecimento** e **demandas** do setor.
 
