@@ -13,6 +13,8 @@
    (número da versão): se duas pessoas gravarem o mesmo documento ao
    mesmo tempo, a segunda é avisada em vez de apagar a alteração da primeira.
    ===================================================================== */
+/** Setores iniciais (o administrador pode incluir/renomear na tela Usuários). */
+const SETORES_PADRAO = ['Equipe de arquitetura', 'Equipe de engenharia elétrica', 'Equipe de engenharia civil', 'Setor de manutenção predial'];
 const Store = (() => {
   const LKEY = 'arp-web-data-v1';
   const COLS = ['atas', 'demandas'];
@@ -166,8 +168,11 @@ const Store = (() => {
       .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   };
   S.acesso = () => plain(acesso);
+  /** Setores da SUBINF (editáveis pelo administrador na tela Usuários). */
+  S.setores = () => (acesso.setores && acesso.setores.length ? acesso.setores : SETORES_PADRAO).slice();
   S.saveAcesso = async a => {
-    a = { emails: [...new Set((a.emails || []).map(lower).filter(Boolean))], admins: [...new Set((a.admins || []).map(lower).filter(Boolean))], nomes: a.nomes || {} };
+    a = { emails: [...new Set((a.emails || []).map(lower).filter(Boolean))], admins: [...new Set((a.admins || []).map(lower).filter(Boolean))], nomes: a.nomes || {},
+      setores: [...new Set((a.setores || acesso.setores || SETORES_PADRAO).map(x => String(x).trim()).filter(Boolean))] };
     if (S.mode === 'cloud') await db.doc('config/acesso').set(a);
     acesso = a; if (S.mode === 'local') saveLocal();
     emit('acesso');

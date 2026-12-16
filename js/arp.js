@@ -80,7 +80,22 @@ const ic = (n, s = 18) => `<svg class="ic" viewBox="0 0 24 24" width="${s}" heig
 /* =====================================================================
    Modelo de dados de uma ata
    ===================================================================== */
-const DEFAULT_ATA = { nome: '', numero: '', objeto: '', orgao: '', fornecedor: '', cnpj: '', endereco: '', representante: '', telefone: '', email: '', processo: '', pregao: '', dataAssinatura: '', prazoEntrega: '', vigenciaInicio: '', vigenciaFim: '', alertaPct: 20, alertaDias: 60, arquivada: false };
+/* ---- Setores (atas e demandas podem pertencer a um ou mais setores) ---- */
+const SEM_SETOR = 'Sem setor';
+/** Caixas de seleção de setores para formulários. Lê de volta com lerSetores(). */
+function setorPicker(id, sel = []) {
+  const todos = [...new Set([...Store.setores(), ...sel])];
+  return `<div class="setor-pick" id="${id}">${todos.map(s => `<label class="chk-pill"><input type="checkbox" value="${esc(s)}" ${sel.includes(s) ? 'checked' : ''}><span>${esc(s)}</span></label>`).join('')}</div>`;
+}
+const lerSetores = (id, root = document) => [...root.querySelectorAll(`#${id} input:checked`)].map(i => i.value);
+const setorChips = arr => (arr || []).map(s => `<span class="chip setor">${ic('users', 11)} ${esc(s)}</span>`).join('');
+/** Filtro de setor (select) usado nas telas de atas e demandas. */
+function setorFiltro(id, val) {
+  return `<select class="pill" id="${id}"><option value="">Todos os setores</option>${Store.setores().map(s => `<option value="${esc(s)}" ${val === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}<option value="-" ${val === '-' ? 'selected' : ''}>${SEM_SETOR}</option></select>`;
+}
+const passaSetor = (arr, f) => !f || (f === '-' ? !(arr || []).length : (arr || []).includes(f));
+
+const DEFAULT_ATA = { nome: '', setores: [], numero: '', objeto: '', orgao: '', fornecedor: '', cnpj: '', endereco: '', representante: '', telefone: '', email: '', processo: '', pregao: '', dataAssinatura: '', prazoEntrega: '', vigenciaInicio: '', vigenciaFim: '', alertaPct: 20, alertaDias: 60, arquivada: false };
 /** Título da ata: ARP + nome + número (ex.: ARP Persianas 08/2026). */
 const arpTitulo = a => 'ARP ' + (a && a.nome ? a.nome.trim() + ' ' : '') + (a ? a.numero : '');
 const STATUS = { emitida: 'Emitida', entregue: 'Entregue', paga: 'Paga / liquidada' };
@@ -101,13 +116,14 @@ const SETTINGS_KEY = 'arp-web-settings';
 let settings = { currentAta: null, tvSegundos: 12, mostrarArquivadas: false };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) { /* sem localStorage */ }
 const saveSettings = () => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* ignora */ } };
-const ui = { ofSearch: '', ofEmp: '', ofStatus: '', empSearch: '', demSearch: '', demResp: '', demStatus: '', demVista: 'quadro' };
+const ui = { ofSearch: '', ofEmp: '', ofStatus: '', empSearch: '', demSearch: '', demResp: '', demStatus: '', demSetor: '', demVista: 'quadro', ataSearch: '', ataSetor: '' };
 
 function normalizeState(s) {
   s = s || {};
   s.version = 2;
   s.ataId = s.ataId || uid();
   s.ata = { ...DEFAULT_ATA, ...(s.ata || {}) };
+  if (!Array.isArray(s.ata.setores)) s.ata.setores = [];
   s.itens = (s.itens || []).map(i => ({ id: +i.id, nome: i.nome || shortName(i.descricao) || ('Item ' + i.id), descricao: i.descricao || '', unidade: i.unidade || 'un', quantidade: r2(i.quantidade), preco: r2(i.preco) }));
   s.empenhos = (s.empenhos || []).map(e => ({ id: e.id || uid(), numero: String(e.numero || ''), data: e.data || '', validade: e.validade || '', alertaDias: e.alertaDias ?? '', processo: e.processo || '', obs: e.obs || '', quantidades: cleanQ(e.quantidades) }));
   s.ordens = (s.ordens || []).map(o => ({ id: o.id || uid(), numero: String(o.numero || ''), empenhoId: o.empenhoId, data: o.data || '', prazo: o.prazo || '', validade: o.validade || '', alertaDias: o.alertaDias ?? '', status: STATUS[o.status] ? o.status : 'emitida', local: o.local || '', obs: o.obs || '', quantidades: cleanQ(o.quantidades) }));
@@ -704,6 +720,7 @@ function novaAtaForm(pre = null) {
     sub: 'Cadastre os dados da ata e os itens registrados.',
     body: `${avisosHtml(pre?.avisos)}<div class="section-title" style="margin-top:0">Dados da ata</div>
       <div class="form-grid">
+        <label class="field span4"><span>Setor(es)</span>${setorPicker('nSet', pa.setores || [])}</label>
         ${f('nNome', 'Nome da ata', pa.nome, 'placeholder="ex.: Persianas"')}
         ${f('nNum', 'Número da ARP *', pa.numero, `placeholder="ex.: 12/${new Date().getFullYear()}"`)}
         ${f('nAss', 'Data da ata', pa.dataAssinatura, 'type="date"')}
@@ -802,7 +819,7 @@ function novaAtaForm(pre = null) {
         const v = id => $('#' + id, m).value.trim();
         const itens = rows.filter(r => !isEmpty(r)).map((r, i) => ({ id: i + 1, nome: r.nome.trim() || shortName(r.descricao), descricao: r.descricao.trim(), unidade: r.unidade.trim(), quantidade: r2(parseNum(r.quantidade)), preco: r2(parseNum(r.preco)) }));
         const al = v('nAl');
-        const ns = normalizeState({ ata: { ...DEFAULT_ATA, nome: v('nNome'), numero: v('nNum'), dataAssinatura: v('nAss'), processo: v('nProc'), pregao: v('nPreg'), objeto: v('nObj'), fornecedor: v('nForn'), cnpj: v('nCnpj'), orgao: v('nOrg'), endereco: v('nEnd'), representante: v('nRep'), telefone: v('nTel'), email: v('nMail'), prazoEntrega: v('nPrazo'), vigenciaInicio: v('nIni'), vigenciaFim: v('nFim'), alertaDias: al === '' ? '' : Math.max(0, Math.round(+al)) }, itens, empenhos: [], ordens: [], log: [] });
+        const ns = normalizeState({ ata: { ...DEFAULT_ATA, nome: v('nNome'), setores: lerSetores('nSet', m), numero: v('nNum'), dataAssinatura: v('nAss'), processo: v('nProc'), pregao: v('nPreg'), objeto: v('nObj'), fornecedor: v('nForn'), cnpj: v('nCnpj'), orgao: v('nOrg'), endereco: v('nEnd'), representante: v('nRep'), telefone: v('nTel'), email: v('nMail'), prazoEntrega: v('nPrazo'), vigenciaInicio: v('nIni'), vigenciaFim: v('nFim'), alertaDias: al === '' ? '' : Math.max(0, Math.round(+al)) }, itens, empenhos: [], ordens: [], log: [] });
         closeModal();
         await installAta(ns, { logMsg: `${arpTitulo(ns.ata)} criada${pre ? ' a partir de PDF' : ''} com ${itens.length} item(ns) (${fm(sum(itens, it => it.quantidade * it.preco))})` });
         toast(`${arpTitulo(ns.ata)} criada.`, 'good');
@@ -818,14 +835,14 @@ function renderAtas() {
   const nArq = Object.values(atasMap()).filter(s => s.ata.arquivada).length;
   const acts = `<button class="btn primary" onclick="novaAtaForm()">${ic('plus', 16)} Nova ata</button><button class="btn" onclick="importarPdf('arp')">${ic('pdf', 16)} Cadastrar ARP pelo PDF</button><button class="btn" onclick="pickFile('.xlsx,.json')">${ic('open', 16)} Importar planilha/backup</button>`;
   if (!lista.length && !nArq) {
-    $('#view').innerHTML = `<div class="card empty" style="padding:64px 32px"><div class="logo" style="margin:0 auto 16px;width:60px;height:60px;font-size:15px">ARP</div>
+    $('#view').innerHTML = `<div class="card empty" style="padding:64px 32px"><div class="logo img" style="margin:0 auto 16px;width:60px;height:60px"><img src="icons/icon-192.png" alt="TJRR"></div>
       <b style="font-size:20px">Nenhuma ata cadastrada ainda</b>
       <p style="max-width:560px;margin:8px auto 22px;line-height:1.6">Crie uma ata do zero, cadastre a partir do PDF da ARP, ou importe a planilha de controle que você já usa no Excel (ex.: <i>Controle.xlsx</i>).</p>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">${acts}</div>
       <p class="muted" style="font-size:12px;margin-top:18px">Dica: você também pode arrastar um PDF ou uma planilha para esta janela. Atalho para nova ata: <kbd>Alt</kbd>+<kbd>N</kbd></p></div>`;
     return;
   }
-  const cards = lista.map(s => {
+  const card = s => {
     const id = s.ataId, a = s.ata, cur = state && id === state.ataId;
     const c = withState(s, calc), T = c.T, pct = T.vc ? T.ve / T.vc : 0;
     const alertas = withState(s, () => urgentCount(c));
@@ -840,8 +857,24 @@ function renderAtas() {
       <div class="acts"><button class="btn sm primary" onclick="openAta('${id}')">${ic('open', 14)} ${cur ? 'Ir para o painel' : 'Abrir'}</button>
         ${a.arquivada ? `<button class="btn sm" onclick="arquivarAta('${id}',false)">Desarquivar</button>${Store.isAdmin() ? `<button class="btn sm danger" onclick="excluirAta('${id}')">${ic('trash', 14)} Excluir</button>` : ''}` : `<button class="btn sm ghost" style="margin-left:auto" onclick="arquivarAta('${id}')">${ic('archive', 14)} Arquivar</button>`}</div>
     </div>`;
-  }).join('');
-  $('#view').innerHTML = `<div class="toolbar"><div class="grow muted">${lista.length} ata(s)${nArq ? ` · <label class="chk" style="display:inline-flex"><input type="checkbox" ${settings.mostrarArquivadas ? 'checked' : ''} onchange="settings.mostrarArquivadas=this.checked;saveSettings();render()"> mostrar ${nArq} arquivada(s)</label>` : ''}</div>${acts}<button class="btn" onclick="exportAllJSON()">${ic('download', 16)} Backup de todas</button></div><div class="emp-cards">${cards || '<div class="card empty"><b>Todas as atas estão arquivadas</b></div>'}</div>`;
+  };
+  // filtro por texto e setor; agrupamento por setor (ata com vários setores aparece em cada um)
+  const q = norm2(ui.ataSearch.trim());
+  const filtradas = lista.filter(s => passaSetor(s.ata.setores, ui.ataSetor) && (!q || norm2(`${arpTitulo(s.ata)} ${s.ata.objeto} ${s.ata.fornecedor} ${s.ata.processo} ${s.ata.pregao} ${(s.ata.setores || []).join(' ')} ${s.itens.map(i => i.nome).join(' ')}`).includes(q)));
+  const grupos = ataGrupos(filtradas, ui.ataSetor);
+  const cards = grupos.map(([g, ss]) => `<div class="setor-grupo"><div class="section-title">${ic('users', 14)} ${esc(g)} <span class="badge">${ss.length}</span></div><div class="emp-cards">${ss.map(card).join('')}</div></div>`).join('')
+    || `<div class="card empty"><b>${lista.length ? 'Nenhuma ata encontrada' : 'Todas as atas estão arquivadas'}</b>${lista.length ? 'Ajuste a busca ou o filtro de setor.' : ''}</div>`;
+  $('#view').innerHTML = `<div class="toolbar"><label class="search">${ic('search', 16)}<input id="ataSearch" placeholder="Buscar ata, objeto, fornecedor, item…" value="${esc(ui.ataSearch)}"></label>${setorFiltro('ataSetor', ui.ataSetor)}<div class="grow muted">${filtradas.length} de ${lista.length} ata(s)${nArq ? ` · <label class="chk" style="display:inline-flex"><input type="checkbox" ${settings.mostrarArquivadas ? 'checked' : ''} onchange="settings.mostrarArquivadas=this.checked;saveSettings();render()"> mostrar ${nArq} arquivada(s)</label>` : ''}</div>${acts}<button class="btn" onclick="exportAllJSON()">${ic('download', 16)} Backup de todas</button></div>${cards}`;
+  const inp = $('#ataSearch');
+  inp.oninput = () => { ui.ataSearch = inp.value; const p = inp.selectionStart; render(); const n = $('#ataSearch'); n.focus(); n.setSelectionRange(p, p); };
+  $('#ataSetor').onchange = e => { ui.ataSetor = e.target.value; render(); };
+}
+/** Agrupa atas por setor, na ordem dos setores cadastrados; "Sem setor" por último. */
+function ataGrupos(lista, so = '') {
+  const ordem = [...Store.setores()], mapa = new Map();
+  lista.forEach(s => { const ss = (s.ata.setores || []).length ? s.ata.setores : [SEM_SETOR]; ss.forEach(g => { if (so && so !== '-' && g !== so) return; if (!ordem.includes(g)) ordem.push(g); (mapa.get(g) || mapa.set(g, []).get(g)).push(s); }); });
+  if (!ordem.includes(SEM_SETOR)) ordem.push(SEM_SETOR);
+  return ordem.filter(g => mapa.has(g)).map(g => [g, mapa.get(g)]);
 }
 
 /* =====================================================================
@@ -1095,6 +1128,7 @@ function renderConfig() {
     <div class="grid dash" style="margin-top:0">
       <div class="card s8"><div class="card-head"><div><h3>Dados da ata</h3><p>Usados no cabeçalho, nos alertas e na impressão das OFs</p></div></div>
         <div class="form-grid">
+          <label class="field span4"><span>Setor(es)</span>${setorPicker('aSet', a.setores || [])}</label>
           ${f('aNome', 'Nome da ata', a.nome, 'text', '', 'placeholder="ex.: Persianas"')}${f('aNum', 'Número da ARP', a.numero)}${f('aAss', 'Data da ata', a.dataAssinatura, 'date')}${f('aProc', 'Processo (SEI)', a.processo)}${f('aPreg', 'Pregão', a.pregao)}
           ${f('aObj', 'Objeto', a.objeto, 'text', 'span4')}
           ${f('aOrg', 'Órgão gerenciador', a.orgao, 'text', 'span2')}${f('aForn', 'Fornecedor', a.fornecedor)}${f('aCnpj', 'CNPJ', a.cnpj)}
@@ -1125,7 +1159,7 @@ function renderConfig() {
     if (!v('aNum')) { toast('Informe o número da ARP.', 'bad'); return; }
     if (atasList(true).some(s => s.ataId !== state.ataId && norm(s.ata.numero) === norm(v('aNum')))) { toast(`Já existe a ARP ${v('aNum')}.`, 'bad'); return; }
     if (v('aIni') && v('aFim') && v('aFim') < v('aIni')) { toast('O fim da vigência é anterior ao início.', 'bad'); return; }
-    commit('Dados da ata atualizados', s => Object.assign(s.ata, { nome: v('aNome'), numero: v('aNum'), dataAssinatura: v('aAss'), processo: v('aProc'), pregao: v('aPreg'), objeto: v('aObj'), orgao: v('aOrg'), fornecedor: v('aForn'), cnpj: v('aCnpj'), endereco: v('aEnd'), representante: v('aRep'), telefone: v('aTel'), email: v('aMail'), prazoEntrega: v('aPrazo'), vigenciaInicio: v('aIni'), vigenciaFim: v('aFim'), alertaDias: al === '' ? '' : Math.max(0, Math.round(+al)), alertaPct: isNaN(pct) ? 20 : pct }));
+    commit('Dados da ata atualizados', s => Object.assign(s.ata, { nome: v('aNome'), setores: lerSetores('aSet'), numero: v('aNum'), dataAssinatura: v('aAss'), processo: v('aProc'), pregao: v('aPreg'), objeto: v('aObj'), orgao: v('aOrg'), fornecedor: v('aForn'), cnpj: v('aCnpj'), endereco: v('aEnd'), representante: v('aRep'), telefone: v('aTel'), email: v('aMail'), prazoEntrega: v('aPrazo'), vigenciaInicio: v('aIni'), vigenciaFim: v('aFim'), alertaDias: al === '' ? '' : Math.max(0, Math.round(+al)), alertaPct: isNaN(pct) ? 20 : pct }));
     toast('Dados da ata salvos.', 'good');
   };
 }

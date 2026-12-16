@@ -12,7 +12,7 @@ const ROUTES = {
   historico: { t: 'Histórico', i: 'historico', r: renderHistorico, ata: true },
   config: { t: 'Dados da ata', i: 'config', r: renderConfig, ata: true },
   demandas: { t: 'Demandas', i: 'demandas', r: renderDemandas },
-  gantt: { t: 'Gantt semanal', i: 'gantt', r: renderGantt },
+  gantt: { t: 'Gráfico de Gantt', i: 'gantt', r: renderGantt },
   tv: { t: 'Modo TV', i: 'tv', r: renderTV },
   usuarios: { t: 'Usuários e acesso', nav: 'Usuários', i: 'users', r: renderUsuarios },
 };
@@ -26,13 +26,31 @@ function navHtml(r) {
   const alA = al.filter(u => u.tipo !== 'demanda').length, alD = al.length - alA;
   let h = link('home', al.length ? String(al.length) : null);
   h += lbl('Atas de Registro de Preços') + link('atas', alA ? String(alA) : atasList().length);
+  // busca logo abaixo de "Atas" + atas agrupadas por setor
+  h += `<label class="nav-search">${ic('search', 14)}<input id="navAtaSearch" placeholder="Pesquisar ata…" value="${esc(ui.ataSearch)}"></label>`;
+  const qn = norm2(ui.ataSearch.trim());
+  const filt = atasList().filter(s => !qn || norm2(`${arpTitulo(s.ata)} ${s.ata.objeto} ${s.ata.fornecedor} ${(s.ata.setores || []).join(' ')}`).includes(qn));
+  h += `<div class="nav-atas">${ataGrupos(filt).map(([g, ss]) => `<details ${qn || ss.some(s => state && s.ataId === state.ataId) || r === 'atas' ? 'open' : ''}><summary>${esc(g)} <span class="badge">${ss.length}</span></summary>
+    ${ss.map(s => `<a href="#painel" class="nav-ata ${state && s.ataId === state.ataId ? 'cur' : ''}" onclick="event.preventDefault();openAta('${s.ataId}')" title="${esc(s.ata.objeto || '')}">${esc(arpTitulo(s.ata))}</a>`).join('')}</details>`).join('') || (qn ? '<div class="muted" style="font-size:12px;padding:4px 12px">Nenhuma ata.</div>' : '')}</div>`;
   if (state) {
     h += `<div class="nav-sub"><div class="nav-lbl" style="padding-top:6px">${esc(arpTitulo(state.ata))} <a href="#atas" title="Trocar de ata" style="float:right;text-transform:none;letter-spacing:0">trocar</a></div>`;
     h += ['painel', 'itens', 'empenhos', 'ordens', 'historico', 'config'].map(k => link(k, k === 'empenhos' ? state.empenhos.length : k === 'ordens' ? state.ordens.length : k === 'itens' ? state.itens.length : null)).join('') + '</div>';
   }
-  h += lbl('Demandas') + link('demandas', alD ? String(alD) : demList().filter(demAberta).length) + link('gantt');
+  // Demandas: Quadro, Lista e Gráfico de Gantt
+  const demLink = (vista, nome, icone, badge) => `<a href="#demandas" class="${r === 'demandas' && (ui.demVista === 'lista' ? 'lista' : 'quadro') === vista ? 'active' : ''}" onclick="ui.demVista='${vista}';if(location.hash==='#demandas'){event.preventDefault();render();}">${ic(icone)}${nome}${badge != null ? `<span class="badge ${typeof badge === 'string' ? 'bad' : ''}">${badge}</span>` : ''}</a>`;
+  h += lbl('Demandas') + demLink('quadro', 'Quadro', 'demandas', alD ? String(alD) : demList().filter(demAberta).length) + demLink('lista', 'Lista', 'itens') + link('gantt');
   h += lbl('Geral') + link('tv') + link('usuarios');
   return h;
+}
+/** Busca de atas no menu lateral: filtra o menu (e a tela de atas, se aberta) sem perder o foco. */
+function wireNavSearch(r) {
+  const i = $('#navAtaSearch'); if (!i) return;
+  i.oninput = () => {
+    ui.ataSearch = i.value; const p = i.selectionStart;
+    if (r === 'atas') render(); else { $('#nav').innerHTML = navHtml(r); wireNavSearch(r); }
+    const n = $('#navAtaSearch'); n.focus(); n.setSelectionRange(p, p);
+  };
+  i.onkeydown = e => { if (e.key === 'Enter' && route() !== 'atas') location.hash = 'atas'; };
 }
 function syncChip() {
   const ch = $('#syncChip');
@@ -49,6 +67,7 @@ function render() {
   document.body.classList.toggle('tv-mode', r === 'tv');
   if (r === 'tv') { renderTV(); return; }
   $('#nav').innerHTML = navHtml(r);
+  wireNavSearch(r);
   $('#pageTitle').textContent = ROUTES[r].t;
   const ata = !!ROUTES[r].ata;
   $('#btnUndo').style.display = $('#btnRedo').style.display = $('#btnExport').style.display = ata ? '' : 'none';
@@ -60,11 +79,11 @@ function render() {
     const a = state.ata, vi = validInfo(a.vigenciaFim, alAta(a), true);
     $('#pageTitle').textContent = `${ROUTES[r].t} · ${arpTitulo(a)}`;
     $('#pageSub').innerHTML = `${esc(a.objeto)}${a.fornecedor ? ` · ${esc(a.fornecedor)}` : ''} · <span class="chip click ${vi ? vi.cls : 'warn'}" style="padding:1px 9px" onclick="ataValidadeForm()" title="Clique para alterar a vigência/validade da ARP">${ic('cal', 12)} ${vi ? 'ARP ' + vi.txt : 'informar validade da ARP'}</span>`;
-    document.title = `${arpTitulo(a)} · Controle`;
+    document.title = `${arpTitulo(a)} · Painel SUBINF/TJRR`;
     $('#btnUndo').disabled = !undoStack.length; $('#btnRedo').disabled = !redoStack.length;
   } else {
     $('#pageSub').textContent = { home: 'Resumo das atas, demandas e prazos', atas: 'Escolha uma ata para ver o painel, empenhos e ordens de fornecimento', demandas: 'Responsáveis, prazos, checklist e andamento', gantt: 'Cronograma semanal das demandas', usuarios: '' }[r] || '';
-    document.title = 'Controle de ARPs e Demandas';
+    document.title = 'Painel SUBINF/TJRR';
   }
   ROUTES[r].r(c);
 }

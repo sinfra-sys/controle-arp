@@ -87,7 +87,7 @@ function renderTV() {
   if (tvIdx >= slides.length) tvIdx = 0;
   const sl = slides[tvIdx], seg = settings.tvSegundos || 12;
   $('#view').innerHTML = `<div class="tv">
-    <header class="tv-head"><div class="tv-brand"><div class="logo">ARP</div><div><b>${esc(sl.t)}</b>${sl.sub ? `<small>${esc(sl.sub)}</small>` : ''}</div></div>
+    <header class="tv-head"><div class="tv-brand"><div class="logo img"><img src="icons/icon-192.png" alt="TJRR"></div><div><b>${esc(sl.t)}</b>${sl.sub ? `<small>${esc(sl.sub)}</small>` : ''}</div></div>
       <div class="tv-clock" id="tvClock"></div></header>
     <div class="tv-body" key="${tvIdx}">${sl.h}</div>
     <footer class="tv-foot"><div class="tv-dots">${slides.map((s, i) => `<i class="${i === tvIdx ? 'on' : ''}" onclick="tvGo(${i})" title="${esc(s.t)}"></i>`).join('')}</div>
@@ -126,8 +126,17 @@ function renderUsuarios() {
     </div>
     <div class="card s4"><div class="card-head"><div><h3>Sua conta</h3><p>${cloud ? 'Dados na nuvem (Google Firestore)' : 'Modo local — dados só neste navegador'}</p></div></div>
       ${cloud ? `<p><b>${esc(Store.nomeDe(Store.userEmail()))}</b><br><span class="muted">${esc(Store.userEmail())}</span></p><button class="btn" onclick="Store.signOut()">${ic('logout', 16)} Sair</button>` : `<p class="muted" style="line-height:1.6">Para usar com a equipe, configure o Firebase (arquivo <code>firebase-config.js</code>, veja o README). Antes, baixe um backup para importar depois.</p><button class="btn" onclick="exportAllJSON()">${ic('download', 16)} Backup de tudo</button>`}
+      <div class="section-title" style="margin-top:22px">Setores</div>
+      <p class="muted" style="font-size:12.5px;margin:0 0 8px">Usados para classificar atas e demandas. Um setor por linha.</p>
+      <textarea id="uSetores" rows="6" ${adm ? '' : 'disabled'} style="width:100%;border:1px solid var(--line-2);border-radius:12px;padding:9px 12px;font:inherit">${esc(Store.setores().join('\n'))}</textarea>
+      ${adm ? `<button class="btn sm" id="uSetSave" style="margin-top:8px">${ic('save', 14)} Salvar setores</button>` : ''}
     </div></div>`;
   if (!adm) return;
+  $('#uSetSave').onclick = async () => {
+    const setores = $('#uSetores').value.split('\n').map(x => x.trim()).filter(Boolean);
+    if (!setores.length) { toast('Informe ao menos um setor.', 'bad'); return; }
+    try { await Store.saveAcesso({ ...Store.acesso(), setores }); toast('Setores salvos.', 'good'); render(); } catch (e) { toast('Não foi possível salvar: ' + e.message, 'bad'); }
+  };
   const nomes = { ...(a.nomes || {}) }; let emails = [...(a.emails || [])], admins = [...(a.admins || [])];
   $$('.u-nome').forEach(i => i.oninput = () => { nomes[i.dataset.em] = i.value; });
   $$('.u-adm').forEach(i => i.onchange = () => { admins = i.checked ? [...admins, i.dataset.em] : admins.filter(x => x !== i.dataset.em); });
@@ -181,9 +190,9 @@ function mostrarBotaoInstalar() {
 /* ---------------- Tela de login (modo nuvem) ---------------- */
 function showGate(ev) {
   const g = $('#gate'); g.classList.remove('hidden');
-  const box = (t, p, btns) => `<div class="gate-box"><div class="logo" style="width:64px;height:64px;font-size:16px;margin:0 auto 18px">ARP</div><h1>${t}</h1><p>${p}</p><div class="gate-acts">${btns}</div>${ev.state === 'signedOut' || ev.state === 'denied' ? instrucoesInstalar() : ''}</div>`;
-  if (ev.state === 'loading') g.innerHTML = box('Controle de ARPs e Demandas', 'Conectando…', '<div class="spinner"></div>');
-  else if (ev.state === 'signedOut') g.innerHTML = box('Controle de ARPs e Demandas', 'Entre com a sua conta Google autorizada.', `<button class="btn primary" id="gIn">${ic('user', 16)} Entrar com Google</button>`);
+  const box = (t, p, btns) => `<div class="gate-box"><div class="logo img" style="width:72px;height:72px;margin:0 auto 18px"><img src="icons/icon-192.png" alt="TJRR"></div><h1>${t}</h1><p>${p}</p><div class="gate-acts">${btns}</div>${ev.state === 'signedOut' || ev.state === 'denied' ? instrucoesInstalar() : ''}</div>`;
+  if (ev.state === 'loading') g.innerHTML = box('Painel SUBINF/TJRR', 'Conectando…', '<div class="spinner"></div>');
+  else if (ev.state === 'signedOut') g.innerHTML = box('Painel SUBINF/TJRR', 'Entre com a sua conta Google autorizada.', `<button class="btn primary" id="gIn">${ic('user', 16)} Entrar com Google</button>`);
   else if (ev.state === 'denied') g.innerHTML = box('Acesso não autorizado', `A conta <b>${esc(ev.email)}</b> não está na lista de acesso. Peça a um administrador para incluí-la.<br><br><small class="muted">Primeira instalação? Se ninguém configurou o sistema ainda, você pode se tornar o administrador.</small>`, `<button class="btn" id="gBoot">Sou o primeiro administrador</button><button class="btn primary" id="gOut">${ic('logout', 16)} Usar outra conta</button>`);
   else if (ev.state === 'offline') g.innerHTML = box('Sem conexão', 'Não foi possível carregar o sistema. Verifique a internet e tente de novo.', `<button class="btn primary" onclick="location.reload()">${ic('refresh', 16)} Tentar de novo</button>`);
   else g.innerHTML = box('Erro ao conectar', esc(ev.error?.message || 'Erro desconhecido'), `<button class="btn primary" onclick="location.reload()">${ic('refresh', 16)} Tentar de novo</button><button class="btn" onclick="Store.signOut()">Sair</button>`);
