@@ -20,7 +20,8 @@ service cloud.firestore {
       allow delete: if admin();
     }
     match /demandas/{id} {
-      allow read, write: if autorizado();
+      allow read, create, update: if autorizado();
+      allow delete: if admin();   // só administradores excluem demandas
     }
   }
 }
