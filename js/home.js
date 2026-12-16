@@ -24,8 +24,8 @@ function alertaItem(u, tv = false) {
 function barrasAtas(lin) {
   return lin.length ? lin.map(({ s, c }) => {
     const T = c.T, base = T.vc || 1, a = s.ata;
-    const tip = `<b class="t">ARP ${esc(a.numero)}</b>${tipRow('var(--c-exe)', 'Executado', fm(T.vx))}${tipRow('var(--c-emp)', 'Empenhado a executar', fm(T.va))}${tipRow('var(--c-free)', 'Saldo livre', fm(T.vl))}${tipRow('', 'Registrado', fm(T.vc))}`;
-    return `<div class="bar-row" data-tip="${esc(tip)}" style="cursor:pointer" onclick="openAta('${s.ataId}')"><div class="top"><b>ARP ${esc(a.numero)} <span class="muted" style="font-weight:400">${esc(a.objeto || a.fornecedor || '')}</span></b><span>saldo ${fm(T.vl)} · <b style="color:var(--ink)">${fp(T.ve / base)}</b> empenhado</span></div>
+    const tip = `<b class="t">${esc(arpTitulo(a))}</b>${tipRow('var(--c-exe)', 'Executado', fm(T.vx))}${tipRow('var(--c-emp)', 'Empenhado a executar', fm(T.va))}${tipRow('var(--c-free)', 'Saldo livre', fm(T.vl))}${tipRow('', 'Registrado', fm(T.vc))}`;
+    return `<div class="bar-row" data-tip="${esc(tip)}" style="cursor:pointer" onclick="openAta('${s.ataId}')"><div class="top"><b>${esc(arpTitulo(a))} <span class="muted" style="font-weight:400">${esc(a.objeto || a.fornecedor || '')}</span></b><span>saldo ${fm(T.vl)} · <b style="color:var(--ink)">${fp(T.ve / base)}</b> empenhado</span></div>
       <div class="stack"><i class="c-exe" style="width:${T.vx / base * 100}%"></i><i class="c-emp" style="width:${T.va / base * 100}%"></i></div></div>`;
   }).join('') : '<div class="empty"><b>Nenhuma ata cadastrada</b></div>';
 }
@@ -71,7 +71,7 @@ function tvSlides() {
   if (lin.length) slides.push({ t: 'Saldo das atas', h: `<div class="tv-card">${legendaAtas}<div class="bars" style="margin-top:18px">${barrasAtas(lin)}</div></div>` });
   lin.slice(0, 8).forEach(({ s, c }) => {
     const a = s.ata, vi = validInfo(a.vigenciaFim, alAta(a), true);
-    slides.push({ t: `ARP ${a.numero}`, sub: `${a.objeto || ''}${a.fornecedor ? ' · ' + a.fornecedor : ''}`, h: `<div class="tv-grid4">${big('Registrado', fm(c.T.vc), `${s.itens.length} itens`)}${big('Empenhado', fm(c.T.ve), `${s.empenhos.length} NE`)}${big('Executado', fm(c.T.vx), `${s.ordens.length} OF`)}${big('Saldo livre', fm(c.T.vl), vi ? vi.txt : 'validade não informada', vi && vi.cls === 'bad' ? 'bad' : '')}</div>
+    slides.push({ t: `${arpTitulo(a)}`, sub: `${a.objeto || ''}${a.fornecedor ? ' · ' + a.fornecedor : ''}`, h: `<div class="tv-grid4">${big('Registrado', fm(c.T.vc), `${s.itens.length} itens`)}${big('Empenhado', fm(c.T.ve), `${s.empenhos.length} NE`)}${big('Executado', fm(c.T.vx), `${s.ordens.length} OF`)}${big('Saldo livre', fm(c.T.vl), vi ? vi.txt : 'validade não informada', vi && vi.cls === 'bad' ? 'bad' : '')}</div>
       <div class="tv-card" style="margin-top:22px"><div class="bars">${c.itens.slice(0, 7).map(ci => { const base = Math.max(ci.contr, ci.emp) || 1; return `<div class="bar-row"><div class="top"><b>${ci.it.id}. ${esc(ci.it.nome)}</b><span>${fq(ci.livre)} ${esc(ci.it.unidade)} livres · <b style="color:var(--ink)">${fp(ci.emp / (ci.contr || 1))}</b></span></div><div class="stack"><i class="c-exe" style="width:${ci.exe / base * 100}%"></i><i class="c-emp" style="width:${ci.aexe / base * 100}%"></i></div></div>`; }).join('')}${c.itens.length > 7 ? `<div class="muted">+${c.itens.length - 7} item(ns)</div>` : ''}</div></div>` });
   });
   if (demList().length) {
@@ -145,10 +145,43 @@ function renderUsuarios() {
   $('#uSave').onclick = salvar;
 }
 
+/* ---------------- Instalação do aplicativo (PWA) ---------------- */
+const instalado = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+/** Passo a passo de instalação conforme o sistema/navegador do dispositivo. */
+function instrucoesInstalar() {
+  if (instalado()) return '';
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(ua), edge = /Edg\//.test(ua), chrome = /Chrome\//.test(ua) && !edge, firefox = /Firefox\//.test(ua);
+  const safariMac = /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Edg/.test(ua) && !ios;
+  const P = {
+    ios: ['iPhone / iPad', ['Abra este endereço no <b>Safari</b>.', 'Toque em <b>Compartilhar</b> (quadrado com seta para cima).', 'Escolha <b>Adicionar à Tela de Início</b> e toque em <b>Adicionar</b>.']],
+    android: ['Android', ['Abra no <b>Chrome</b>.', 'Toque no menu <b>⋮</b> (canto superior direito).', 'Escolha <b>Instalar app</b> (ou <b>Adicionar à tela inicial</b>) e confirme.']],
+    edge: ['Windows / Mac — Edge', ['Clique no ícone <b>Instalar</b> na barra de endereço (ou menu <b>⋯</b> → <b>Aplicativos</b> → <b>Instalar este site como aplicativo</b>).', 'Confirme em <b>Instalar</b>. O app aparece no menu Iniciar / área de trabalho.']],
+    chrome: ['Windows / Mac — Chrome', ['Clique no ícone <b>Instalar</b> (monitor com seta) na barra de endereço.', 'Ou menu <b>⋮</b> → <b>Transmitir, salvar e compartilhar</b> → <b>Instalar página como app</b>.', 'Confirme em <b>Instalar</b>.']],
+    safariMac: ['Mac — Safari', ['Menu <b>Arquivo</b> → <b>Adicionar ao Dock</b> (macOS Sonoma ou mais novo).', 'Confirme em <b>Adicionar</b>.']],
+    firefox: ['Firefox', ['O Firefox não instala aplicativos web.', 'Abra este endereço no <b>Chrome</b> ou no <b>Edge</b> e siga as instruções.']],
+  };
+  const atual = ios ? 'ios' : android ? 'android' : edge ? 'edge' : chrome ? 'chrome' : safariMac ? 'safariMac' : firefox ? 'firefox' : 'chrome';
+  const lista = ([t, ps]) => `<b>${t}</b><ol>${ps.map(p => `<li>${p}</li>`).join('')}</ol>`;
+  return `<div class="install-box"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><b>${ic('download', 15)} Instale como aplicativo</b><button class="btn sm primary hidden" id="gInstall">Instalar agora</button></div>
+    <p style="margin:4px 0 8px">Abre em janela própria, com ícone na tela inicial ou na área de trabalho.</p>
+    ${lista(P[atual])}
+    <details><summary>Outros dispositivos</summary>${Object.keys(P).filter(k => k !== atual).map(k => `<div style="margin-top:8px">${lista(P[k])}</div>`).join('')}</details></div>`;
+}
+let pwaPrompt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); pwaPrompt = e; mostrarBotaoInstalar(); });
+function mostrarBotaoInstalar() {
+  ['#gInstall', '#btnInstall'].forEach(sel => {
+    const b = $(sel); if (!b || !pwaPrompt) return;
+    b.classList.remove('hidden');
+    b.onclick = async () => { pwaPrompt.prompt(); await pwaPrompt.userChoice; pwaPrompt = null; $$('#gInstall,#btnInstall').forEach(x => x.classList.add('hidden')); };
+  });
+}
+
 /* ---------------- Tela de login (modo nuvem) ---------------- */
 function showGate(ev) {
   const g = $('#gate'); g.classList.remove('hidden');
-  const box = (t, p, btns) => `<div class="gate-box"><div class="logo" style="width:64px;height:64px;font-size:16px;margin:0 auto 18px">ARP</div><h1>${t}</h1><p>${p}</p><div class="gate-acts">${btns}</div></div>`;
+  const box = (t, p, btns) => `<div class="gate-box"><div class="logo" style="width:64px;height:64px;font-size:16px;margin:0 auto 18px">ARP</div><h1>${t}</h1><p>${p}</p><div class="gate-acts">${btns}</div>${ev.state === 'signedOut' || ev.state === 'denied' ? instrucoesInstalar() : ''}</div>`;
   if (ev.state === 'loading') g.innerHTML = box('Controle de ARPs e Demandas', 'Conectando…', '<div class="spinner"></div>');
   else if (ev.state === 'signedOut') g.innerHTML = box('Controle de ARPs e Demandas', 'Entre com a sua conta Google autorizada.', `<button class="btn primary" id="gIn">${ic('user', 16)} Entrar com Google</button>`);
   else if (ev.state === 'denied') g.innerHTML = box('Acesso não autorizado', `A conta <b>${esc(ev.email)}</b> não está na lista de acesso. Peça a um administrador para incluí-la.<br><br><small class="muted">Primeira instalação? Se ninguém configurou o sistema ainda, você pode se tornar o administrador.</small>`, `<button class="btn" id="gBoot">Sou o primeiro administrador</button><button class="btn primary" id="gOut">${ic('logout', 16)} Usar outra conta</button>`);

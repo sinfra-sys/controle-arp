@@ -80,7 +80,9 @@ const ic = (n, s = 18) => `<svg class="ic" viewBox="0 0 24 24" width="${s}" heig
 /* =====================================================================
    Modelo de dados de uma ata
    ===================================================================== */
-const DEFAULT_ATA = { numero: '', objeto: '', orgao: '', fornecedor: '', cnpj: '', endereco: '', representante: '', telefone: '', email: '', processo: '', pregao: '', dataAssinatura: '', prazoEntrega: '', vigenciaInicio: '', vigenciaFim: '', alertaPct: 20, alertaDias: 60, arquivada: false };
+const DEFAULT_ATA = { nome: '', numero: '', objeto: '', orgao: '', fornecedor: '', cnpj: '', endereco: '', representante: '', telefone: '', email: '', processo: '', pregao: '', dataAssinatura: '', prazoEntrega: '', vigenciaInicio: '', vigenciaFim: '', alertaPct: 20, alertaDias: 60, arquivada: false };
+/** Título da ata: ARP + nome + número (ex.: ARP Persianas 08/2026). */
+const arpTitulo = a => 'ARP ' + (a && a.nome ? a.nome.trim() + ' ' : '') + (a ? a.numero : '');
 const STATUS = { emitida: 'Emitida', entregue: 'Entregue', paga: 'Paga / liquidada' };
 const UNIDADES = ['un', 'm', 'm²', 'm³', 'kg', 'g', 'L', 'mL', 'cx', 'pç', 'par', 'rolo', 'pct', 'conjunto', 'kit', 'h', 'diária', 'mês', 'serviço', 'unidade'];
 /** Antecedência PADRÃO dos alertas, em dias. Cada ARP, NE, OF e demanda pode ter a sua. */
@@ -169,19 +171,19 @@ async function installAta(ns, { logMsg } = {}) {
 }
 async function arquivarAta(id, v = true) {
   const s = Store.get('atas', id); if (!s) return;
-  if (v && !await confirmDialog(`Arquivar a <b>ARP ${esc(s.ata.numero)}</b>? Ela sai da lista principal, dos alertas e do modo TV, mas os dados continuam guardados. Você pode desarquivar quando quiser.`, { title: 'Arquivar ata', ok: 'Arquivar' })) return;
+  if (v && !await confirmDialog(`Arquivar a <b>${esc(arpTitulo(s.ata))}</b>? Ela sai da lista principal, dos alertas e do modo TV, mas os dados continuam guardados. Você pode desarquivar quando quiser.`, { title: 'Arquivar ata', ok: 'Arquivar' })) return;
   s.ata.arquivada = v; addLog(v ? 'Ata arquivada' : 'Ata desarquivada', s);
   await saveAta(s);
   if (v && state && state.ataId === id) { closeAta(); location.hash = 'atas'; }
-  render(); toast(`ARP ${s.ata.numero} ${v ? 'arquivada' : 'desarquivada'}.`, 'good');
+  render(); toast(`${arpTitulo(s.ata)} ${v ? 'arquivada' : 'desarquivada'}.`, 'good');
 }
 async function excluirAta(id) {
   const s = Store.get('atas', id); if (!s) return;
   if (!Store.isAdmin()) { toast('Somente administradores podem excluir atas. Use “Arquivar”.', 'bad'); return; }
-  if (!await confirmDialog(`Excluir <b>definitivamente</b> a ARP ${esc(s.ata.numero)} (${s.empenhos.length} NE, ${s.ordens.length} OF)?<br><br><b>Não é possível desfazer.</b> Se tiver dúvida, exporte a planilha antes.`, { title: 'Excluir ata', ok: 'Excluir definitivamente', danger: true })) return;
+  if (!await confirmDialog(`Excluir <b>definitivamente</b> a ${esc(arpTitulo(s.ata))} (${s.empenhos.length} NE, ${s.ordens.length} OF)?<br><br><b>Não é possível desfazer.</b> Se tiver dúvida, exporte a planilha antes.`, { title: 'Excluir ata', ok: 'Excluir definitivamente', danger: true })) return;
   try { await Store.del('atas', id); } catch (e) { toast('Não foi possível excluir: ' + e.message, 'bad'); return; }
   if (state && state.ataId === id) closeAta();
-  location.hash = 'atas'; render(); toast(`ARP ${s.ata.numero} excluída.`);
+  location.hash = 'atas'; render(); toast(`${arpTitulo(s.ata)} excluída.`);
 }
 
 /* =====================================================================
@@ -216,15 +218,15 @@ function urgentList(c) {
   const out = [], a = state.ata;
   consistency(c).forEach(x => out.push({ tipo: 'inconsistencia', titulo: 'Inconsistência', det: x }));
   const dv = daysUntil(a.vigenciaFim);
-  if (dv != null && dv <= alAta(a)) out.push({ tipo: 'arp', titulo: dv < 0 ? `ARP ${a.numero} com vigência encerrada` : `ARP ${a.numero} vence em ${daysLabel(dv)}`, det: `Validade ${fmtDate(a.vigenciaFim)} · saldo livre ${fm(c.T.vl)}`, dias: dv });
+  if (dv != null && dv <= alAta(a)) out.push({ tipo: 'arp', titulo: dv < 0 ? `${arpTitulo(a)} com vigência encerrada` : `${arpTitulo(a)} vence em ${daysLabel(dv)}`, det: `Validade ${fmtDate(a.vigenciaFim)} · saldo livre ${fm(c.T.vl)}`, dias: dv });
   c.emps.forEach(ce => {
     const d = daysUntil(ce.e.validade); if (d == null || neEncerrada(ce) || d > alNE(ce.e)) return;
-    out.push({ tipo: 'ne', titulo: d < 0 ? `Contrato da NE ${ce.e.numero} vencido` : `Contrato da NE ${ce.e.numero} vence em ${daysLabel(d)}`, det: `ARP ${a.numero} · validade ${fmtDate(ce.e.validade)} · a executar ${fm(ce.vs)}`, dias: d });
+    out.push({ tipo: 'ne', titulo: d < 0 ? `Contrato da NE ${ce.e.numero} vencido` : `Contrato da NE ${ce.e.numero} vence em ${daysLabel(d)}`, det: `${arpTitulo(a)} · validade ${fmtDate(ce.e.validade)} · a executar ${fm(ce.vs)}`, dias: d });
   });
   state.ordens.filter(o => o.status === 'emitida').forEach(o => {
     const d = daysUntil(o.validade);
-    if (d != null && d <= alOF(o)) out.push({ tipo: 'of', titulo: d < 0 ? `OF ${o.numero} vencida` : `OF ${o.numero} vence em ${daysLabel(d)}`, det: `ARP ${a.numero} · NE ${empById(o.empenhoId)?.numero || '?'} · validade ${fmtDate(o.validade)} · ${fm(ofValue(o))}`, dias: d });
-    if (isLate(o)) out.push({ tipo: 'atraso', titulo: `OF ${o.numero} com entrega atrasada`, det: `ARP ${a.numero} · prazo ${fmtDate(o.prazo)}`, dias: daysUntil(o.prazo) });
+    if (d != null && d <= alOF(o)) out.push({ tipo: 'of', titulo: d < 0 ? `OF ${o.numero} vencida` : `OF ${o.numero} vence em ${daysLabel(d)}`, det: `${arpTitulo(a)} · NE ${empById(o.empenhoId)?.numero || '?'} · validade ${fmtDate(o.validade)} · ${fm(ofValue(o))}`, dias: d });
+    if (isLate(o)) out.push({ tipo: 'atraso', titulo: `OF ${o.numero} com entrega atrasada`, det: `${arpTitulo(a)} · prazo ${fmtDate(o.prazo)}`, dias: daysUntil(o.prazo) });
   });
   return out;
 }
@@ -423,7 +425,7 @@ function empenhoForm(editId, pre = null) {
   openModal({
     wide: true,
     title: e ? `Editar nota de empenho ${esc(e.numero)}` : pre ? 'Nova nota de empenho (lida do PDF)' : 'Nova nota de empenho',
-    sub: `Informe as quantidades empenhadas de cada item. O sistema impede ultrapassar o saldo da ARP ${esc(state.ata.numero)}.`,
+    sub: `Informe as quantidades empenhadas de cada item. O sistema impede ultrapassar o saldo da ${esc(arpTitulo(state.ata))}.`,
     body: `${avisosHtml(pre?.avisos)}<div class="form-grid">
         <label class="field"><span>Número da NE *</span><input id="fNum" value="${esc(base.numero || '')}" placeholder="ex.: 1234/${new Date().getFullYear()}"></label>
         <label class="field"><span>Data de emissão</span><input id="fData" type="date" value="${base.data || todayISO()}"></label>
@@ -642,7 +644,7 @@ function ataValidadeForm() {
   const minNE = state.empenhos.map(e => e.data).filter(Boolean).sort()[0] || '';
   const maxNE = state.empenhos.map(e => e.data).filter(Boolean).sort().pop() || '';
   openModal({
-    title: `Validade da ARP ${esc(a.numero)}`, dismissable: true,
+    title: `Validade da ${esc(arpTitulo(a))}`, dismissable: true,
     sub: 'Notas de empenho só podem ser emitidas dentro da vigência da ata.',
     body: `<div class="form-grid two">
       <label class="field"><span>Início da vigência</span><input id="vIni" type="date" value="${a.vigenciaInicio}"></label>
@@ -702,6 +704,7 @@ function novaAtaForm(pre = null) {
     sub: 'Cadastre os dados da ata e os itens registrados.',
     body: `${avisosHtml(pre?.avisos)}<div class="section-title" style="margin-top:0">Dados da ata</div>
       <div class="form-grid">
+        ${f('nNome', 'Nome da ata', pa.nome, 'placeholder="ex.: Persianas"')}
         ${f('nNum', 'Número da ARP *', pa.numero, `placeholder="ex.: 12/${new Date().getFullYear()}"`)}
         ${f('nAss', 'Data da ata', pa.dataAssinatura, 'type="date"')}
         ${f('nProc', 'Processo (SEI)', pa.processo)}
@@ -721,7 +724,7 @@ function novaAtaForm(pre = null) {
       </div>
       <div class="section-title" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">Itens registrados
         <span style="display:flex;gap:8px;text-transform:none;letter-spacing:0;font-weight:600">
-          ${outra ? `<button type="button" class="btn sm" id="nCopy">${ic('copy', 14)} Copiar itens da ARP ${esc(outra.ata.numero)}</button>` : ''}
+          ${outra ? `<button type="button" class="btn sm" id="nCopy">${ic('copy', 14)} Copiar itens da ${esc(arpTitulo(outra.ata))}</button>` : ''}
           <button type="button" class="btn sm" id="nPasteBtn">${ic('clip', 14)} Colar do Excel</button></span></div>
       <div id="nPasteBox" class="hidden" style="margin-bottom:14px">
         <textarea id="nPaste" placeholder="Copie as linhas no Excel e cole aqui. Ordem das colunas: Descrição | Unidade | Quantidade | Preço unitário  (opcional: Nome curto antes da descrição)" style="width:100%;min-height:100px;border:1px solid var(--line-2);border-radius:12px;padding:10px 12px;outline:0"></textarea>
@@ -799,10 +802,10 @@ function novaAtaForm(pre = null) {
         const v = id => $('#' + id, m).value.trim();
         const itens = rows.filter(r => !isEmpty(r)).map((r, i) => ({ id: i + 1, nome: r.nome.trim() || shortName(r.descricao), descricao: r.descricao.trim(), unidade: r.unidade.trim(), quantidade: r2(parseNum(r.quantidade)), preco: r2(parseNum(r.preco)) }));
         const al = v('nAl');
-        const ns = normalizeState({ ata: { ...DEFAULT_ATA, numero: v('nNum'), dataAssinatura: v('nAss'), processo: v('nProc'), pregao: v('nPreg'), objeto: v('nObj'), fornecedor: v('nForn'), cnpj: v('nCnpj'), orgao: v('nOrg'), endereco: v('nEnd'), representante: v('nRep'), telefone: v('nTel'), email: v('nMail'), prazoEntrega: v('nPrazo'), vigenciaInicio: v('nIni'), vigenciaFim: v('nFim'), alertaDias: al === '' ? '' : Math.max(0, Math.round(+al)) }, itens, empenhos: [], ordens: [], log: [] });
+        const ns = normalizeState({ ata: { ...DEFAULT_ATA, nome: v('nNome'), numero: v('nNum'), dataAssinatura: v('nAss'), processo: v('nProc'), pregao: v('nPreg'), objeto: v('nObj'), fornecedor: v('nForn'), cnpj: v('nCnpj'), orgao: v('nOrg'), endereco: v('nEnd'), representante: v('nRep'), telefone: v('nTel'), email: v('nMail'), prazoEntrega: v('nPrazo'), vigenciaInicio: v('nIni'), vigenciaFim: v('nFim'), alertaDias: al === '' ? '' : Math.max(0, Math.round(+al)) }, itens, empenhos: [], ordens: [], log: [] });
         closeModal();
-        await installAta(ns, { logMsg: `ARP ${ns.ata.numero} criada${pre ? ' a partir de PDF' : ''} com ${itens.length} item(ns) (${fm(sum(itens, it => it.quantidade * it.preco))})` });
-        toast(`ARP ${ns.ata.numero} criada.`, 'good');
+        await installAta(ns, { logMsg: `${arpTitulo(ns.ata)} criada${pre ? ' a partir de PDF' : ''} com ${itens.length} item(ns) (${fm(sum(itens, it => it.quantidade * it.preco))})` });
+        toast(`${arpTitulo(ns.ata)} criada.`, 'good');
       };
       draw(); upd();
     }
@@ -828,7 +831,7 @@ function renderAtas() {
     const alertas = withState(s, () => urgentCount(c));
     const vi = validInfo(a.vigenciaFim, alAta(a), true);
     return `<div class="card emp-card" style="${cur ? 'outline:2px solid var(--primary);outline-offset:-2px' : ''}${a.arquivada ? ';opacity:.65' : ''}">
-      <div class="hd"><div><h3>ARP ${esc(a.numero)}</h3><small>${esc(a.objeto || 'Objeto não informado')}${a.fornecedor ? ' · ' + esc(a.fornecedor) : ''}</small></div>
+      <div class="hd"><div><h3>${esc(arpTitulo(a))}</h3><small>${esc(a.objeto || 'Objeto não informado')}${a.fornecedor ? ' · ' + esc(a.fornecedor) : ''}</small></div>
         <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${a.arquivada ? '<span class="chip">Arquivada</span>' : ''}${cur ? `<span class="chip info">${ic('check', 12)} Aberta</span>` : ''}${vi ? `<span class="chip ${vi.cls}">${ic('cal', 12)} ${vi.txt}</span>` : '<span class="chip warn">sem validade</span>'}</div></div>
       <div class="vals"><div><small>Valor registrado</small><b>${fm(T.vc)}</b></div><div><small>Empenhado</small><b>${fm(T.ve)}</b></div><div><small>Saldo livre</small><b>${fm(T.vl)}</b></div></div>
       <div class="progress" data-tip="${esc(`${fp(pct)} da ata empenhado`)}"><i style="width:${Math.min(100, pct * 100)}%;background:var(--c-emp)"></i></div>
@@ -844,7 +847,9 @@ function renderAtas() {
 /* =====================================================================
    Ações de exclusão / atalhos
    ===================================================================== */
+const soAdmin = () => { if (Store.isAdmin()) return true; toast('Somente administradores podem excluir.', 'bad'); return false; };
 async function deleteEmpenho(id) {
+  if (!soAdmin()) return;
   const e = empById(id), n = state.ordens.filter(o => o.empenhoId === id).length;
   const ok = await confirmDialog(`Excluir a nota de empenho <b>${esc(e.numero)}</b>${n ? ` e suas <b>${n} ordem(ns) de fornecimento</b>` : ''}? O saldo volta para a ata. Você pode desfazer com Ctrl+Z.`, { title: 'Excluir nota de empenho', ok: 'Excluir', danger: true });
   if (!ok) return;
@@ -852,12 +857,14 @@ async function deleteEmpenho(id) {
   toast(`NE ${e.numero} excluída.`, '', { label: 'Desfazer', fn: undo });
 }
 async function deleteOF(id) {
+  if (!soAdmin()) return;
   const o = state.ordens.find(x => x.id === id);
   if (!await confirmDialog(`Excluir a ordem de fornecimento <b>${esc(o.numero)}</b>? O saldo volta para a nota de empenho.`, { title: 'Excluir OF', ok: 'Excluir', danger: true })) return;
   commit(`OF ${o.numero} excluída`, s => { s.ordens = s.ordens.filter(x => x.id !== id); });
   toast(`OF ${o.numero} excluída.`, '', { label: 'Desfazer', fn: undo });
 }
 async function deleteItem(id) {
+  if (!soAdmin()) return;
   const it = itemById(id);
   const used = state.empenhos.some(e => q(e.quantidades[id]));
   if (used) { toast('Este item já foi empenhado e não pode ser excluído.', 'bad'); return; }
@@ -902,7 +909,7 @@ function printOF(id) {
 function renderPainel(c) {
   const T = c.T, a = state.ata;
   if (!state.itens.length) {
-    $('#view').innerHTML = `<div class="card empty" style="padding:56px"><div class="logo" style="margin:0 auto 14px;width:52px;height:52px">${ic('itens', 22)}</div><b>A ARP ${esc(a.numero)} ainda não tem itens</b>Cadastre os itens registrados (unidade, quantidade e preço) para começar a lançar empenhos.<div style="margin-top:18px"><button class="btn primary" onclick="itemForm()">${ic('plus', 16)} Adicionar item</button></div></div>`;
+    $('#view').innerHTML = `<div class="card empty" style="padding:56px"><div class="logo" style="margin:0 auto 14px;width:52px;height:52px">${ic('itens', 22)}</div><b>A ${esc(arpTitulo(a))} ainda não tem itens</b>Cadastre os itens registrados (unidade, quantidade e preço) para começar a lançar empenhos.<div style="margin-top:18px"><button class="btn primary" onclick="itemForm()">${ic('plus', 16)} Adicionar item</button></div></div>`;
     return;
   }
   const kpi = (lbl, val, foot, color, pct) => `<div class="card kpi"><div class="lbl">${color ? `<span class="sw" style="background:${color}"></span>` : ''}${lbl}</div><div class="val">${val}</div><div class="foot">${foot}</div>${pct != null ? `<div class="mini"><i style="width:${Math.min(100, pct * 100)}%;background:${color || 'var(--primary)'}"></i></div>` : ''}</div>`;
@@ -998,7 +1005,7 @@ function itemsTable(c, actions) {
       <td class="num">${fq(ci.exe)}<small>${fm(ci.vx)}</small></td>
       <td class="num"><b style="color:${ci.livre < 0 ? 'var(--bad-ink)' : 'inherit'}">${fq(ci.livre)}</b><small>${fm(ci.vl)}</small></td>
       <td><div class="cell-bar"><i class="c-exe" style="width:${ci.exe / (ci.contr || 1) * 100}%"></i><i class="c-emp" style="width:${ci.aexe / (ci.contr || 1) * 100}%"></i></div><small>${fp(ci.emp / (ci.contr || 1))} empenhado</small></td>
-      ${actions ? `<td class="actions"><button class="icon-btn plain" title="Editar" onclick="itemForm(${ci.it.id})">${ic('edit', 16)}</button><button class="icon-btn plain del" title="Excluir" onclick="deleteItem(${ci.it.id})">${ic('trash', 16)}</button></td>` : ''}</tr>`).join('')}
+      ${actions ? `<td class="actions"><button class="icon-btn plain" title="Editar" onclick="itemForm(${ci.it.id})">${ic('edit', 16)}</button><button class="icon-btn plain del adm-only" title="Excluir" onclick="deleteItem(${ci.it.id})">${ic('trash', 16)}</button></td>` : ''}</tr>`).join('')}
     </tbody><tfoot><tr><td colspan="3">TOTAL</td><td class="num">${fm(c.T.vc)}</td><td class="num">${fm(c.T.ve)}</td><td class="num">${fm(c.T.vx)}</td><td class="num">${fm(c.T.vl)}</td><td>${fp(c.T.ve / (c.T.vc || 1))}</td>${actions ? '<td></td>' : ''}</tr></tfoot></table></div>`;
 }
 
@@ -1009,7 +1016,7 @@ function renderItens(c) {
     ${c.itens.map((ci, i) => `<tr><td><b>${ci.it.id}. ${esc(ci.it.nome)}</b><small>${esc(ci.it.unidade)}</small></td>${c.emps.map(ce => { const l = ce.linhas[i]; return `<td class="num">${l.qe ? `<b>${fq(l.qe)}</b><small>executado ${fq(l.qx)} · saldo ${fq(l.saldo)}</small>` : '<span class="muted">—</span>'}</td>`; }).join('')}<td class="num"><b>${fq(ci.emp)}</b><small>${fm(ci.ve)}</small></td></tr>`).join('')}
     </tbody><tfoot><tr><td>TOTAL</td>${c.emps.map(ce => `<td class="num">${fm(ce.ve)}</td>`).join('')}<td class="num">${fm(c.T.ve)}</td></tr></tfoot></table></div>` : `<div class="card empty"><b>Sem empenhos</b></div>`;
   $('#view').innerHTML = `
-    <div class="toolbar"><div class="grow muted">Quantidades e preços registrados na ARP ${esc(state.ata.numero)}. Valores entre parênteses nos detalhes estão em R$.</div><button class="btn" onclick="itemForm()">${ic('plus', 16)} Adicionar item</button></div>
+    <div class="toolbar"><div class="grow muted">Quantidades e preços registrados na ${esc(arpTitulo(state.ata))}. Valores entre parênteses nos detalhes estão em R$.</div><button class="btn" onclick="itemForm()">${ic('plus', 16)} Adicionar item</button></div>
     <div class="card">${itemsTable(c, true)}</div>
     <div class="section-title">Distribuição por nota de empenho</div>
     <div class="card">${matrix}</div>`;
@@ -1029,8 +1036,11 @@ function renderEmpenhos(c) {
       <div class="table-wrap" style="margin-top:14px"><table class="tbl"><thead><tr><th>Item</th><th class="num">Empenhado</th><th class="num">Executado</th><th class="num">Saldo</th></tr></thead><tbody>
         ${ce.linhas.filter(l => l.qe || l.qx).map(l => `<tr><td>${l.it.id}. ${esc(l.it.nome)}</td><td class="num">${fq(l.qe)} ${esc(l.it.unidade)}</td><td class="num">${fq(l.qx)}</td><td class="num"><b>${fq(l.saldo)}</b></td></tr>`).join('')}
       </tbody></table></div>
-      <div class="of-chips">${ce.ofs.length ? ce.ofs.map(o => `<span class="chip click ${isLate(o) ? 'bad' : o.status === 'emitida' ? 'info' : 'good'}" onclick="ofForm('${o.id}')" data-tip="${esc(`<b class="t">OF ${esc(o.numero)}</b>${tipRow('', 'Valor', fm(ofValue(o)))}${tipRow('', 'Situação', isLate(o) ? 'Atrasada' : STATUS[o.status])}${tipRow('', 'Emissão', fmtDate(o.data))}`)}">OF ${esc(o.numero)} · ${fm(ofValue(o))}</span>`).join('') : '<span class="muted" style="font-size:12.5px">Nenhuma ordem de fornecimento emitida.</span>'}</div>
-      <div class="acts"><button class="btn sm primary" onclick="ofForm(null,{empenhoId:'${ce.e.id}'})" ${ce.vs > 0 && !empExpired(ce.e) ? '' : 'disabled'} title="${empExpired(ce.e) ? 'NE vencida' : ''}">${ic('plus', 14)} Nova OF</button><button class="btn sm" onclick="empenhoForm('${ce.e.id}')">${ic('edit', 14)} Editar</button><button class="btn sm ghost" style="margin-left:auto" onclick="deleteEmpenho('${ce.e.id}')">${ic('trash', 14)} Excluir</button></div>
+      <div class="section-title" style="margin:16px 0 6px">Ordens de fornecimento (${ce.ofs.length})</div>
+      <div class="of-list">${ce.ofs.length ? [...ce.ofs].sort((a, b) => a.numero.localeCompare(b.numero, 'pt-BR', { numeric: true })).map(o => { const late = isLate(o); return `<div class="of-row" onclick="ofForm('${o.id}')" title="Abrir OF ${esc(o.numero)}">
+          <b>OF ${esc(o.numero)}</b><span class="muted">${o.data ? fmtDate(o.data) : 'sem data'}${o.prazo ? ' · entrega ' + fmtDate(o.prazo) : ''}</span>
+          <span class="chip ${late ? 'bad' : o.status === 'emitida' ? 'info' : 'good'}">${late ? 'Atrasada' : STATUS[o.status]}</span><b class="num">${fm(ofValue(o))}</b></div>`; }).join('') : '<span class="muted" style="font-size:12.5px">Nenhuma ordem de fornecimento emitida.</span>'}</div>
+      <div class="acts"><button class="btn sm primary" onclick="ofForm(null,{empenhoId:'${ce.e.id}'})" ${ce.vs > 0 && !empExpired(ce.e) ? '' : 'disabled'} title="${empExpired(ce.e) ? 'NE vencida' : ''}">${ic('plus', 14)} Nova OF</button><button class="btn sm" onclick="empenhoForm('${ce.e.id}')">${ic('edit', 14)} Editar</button><button class="btn sm ghost adm-only" style="margin-left:auto" onclick="deleteEmpenho('${ce.e.id}')">${ic('trash', 14)} Excluir</button></div>
     </div>`).join('')}</div>` : `<div class="card empty"><b>${s ? 'Nenhum resultado' : 'Nenhuma nota de empenho'}</b>${s ? 'Tente outro termo.' : 'Clique em “Nova nota de empenho”.'}</div>`}`;
   const inp = $('#empSearch');
   inp.oninput = () => { ui.empSearch = inp.value; const pos = inp.selectionStart; render(); const n = $('#empSearch'); n.focus(); n.setSelectionRange(pos, pos); };
@@ -1060,7 +1070,7 @@ function renderOrdens(c) {
         <td><select class="inline st-${late ? 'atrasada' : o.status}" data-st="${o.id}">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${k === 'emitida' && late ? 'Atrasada' : v}</option>`).join('')}</select></td>
         <td>${its.map(it => `<span class="chip" style="margin:2px 4px 2px 0" data-tip="${esc(`<b class="t">${esc(it.nome)}</b>${tipRow('', 'Quantidade', `${fq(o.quantidades[it.id])} ${esc(it.unidade)}`)}${tipRow('', 'Valor', fm(q(o.quantidades[it.id]) * it.preco))}`)}">Item ${it.id}: ${fq(o.quantidades[it.id])} ${esc(it.unidade)}</span>`).join('')}${o.obs ? `<small>${esc(o.obs)}</small>` : ''}</td>
         <td class="num"><b>${fm(ofValue(o))}</b></td>
-        <td class="actions"><button class="icon-btn plain" title="Editar" onclick="ofForm('${o.id}')">${ic('edit', 16)}</button><button class="icon-btn plain" title="Duplicar" onclick="ofForm(null,{copyFrom:state.ordens.find(x=>x.id==='${o.id}')})">${ic('copy', 16)}</button><button class="icon-btn plain" title="Imprimir OF" onclick="printOF('${o.id}')">${ic('print', 16)}</button><button class="icon-btn plain del" title="Excluir" onclick="deleteOF('${o.id}')">${ic('trash', 16)}</button></td></tr>`;
+        <td class="actions"><button class="icon-btn plain" title="Editar" onclick="ofForm('${o.id}')">${ic('edit', 16)}</button><button class="icon-btn plain" title="Duplicar" onclick="ofForm(null,{copyFrom:state.ordens.find(x=>x.id==='${o.id}')})">${ic('copy', 16)}</button><button class="icon-btn plain" title="Imprimir OF" onclick="printOF('${o.id}')">${ic('print', 16)}</button><button class="icon-btn plain del adm-only" title="Excluir" onclick="deleteOF('${o.id}')">${ic('trash', 16)}</button></td></tr>`;
       }).join('')}</tbody><tfoot><tr><td colspan="7">${list.length} ordem(ns) de fornecimento</td><td class="num">${fm(total)}</td><td></td></tr></tfoot></table></div>`
       : `<div class="empty"><b>Nenhuma ordem de fornecimento encontrada</b>${state.ordens.length ? 'Ajuste os filtros.' : 'Clique em “Nova ordem de fornecimento”.'}</div>`;
     $$('[data-st]').forEach(sel => sel.onchange = () => setOFStatus(sel.dataset.st, sel.value));
@@ -1085,7 +1095,7 @@ function renderConfig() {
     <div class="grid dash" style="margin-top:0">
       <div class="card s8"><div class="card-head"><div><h3>Dados da ata</h3><p>Usados no cabeçalho, nos alertas e na impressão das OFs</p></div></div>
         <div class="form-grid">
-          ${f('aNum', 'Número da ARP', a.numero)}${f('aAss', 'Data da ata', a.dataAssinatura, 'date')}${f('aProc', 'Processo (SEI)', a.processo)}${f('aPreg', 'Pregão', a.pregao)}
+          ${f('aNome', 'Nome da ata', a.nome, 'text', '', 'placeholder="ex.: Persianas"')}${f('aNum', 'Número da ARP', a.numero)}${f('aAss', 'Data da ata', a.dataAssinatura, 'date')}${f('aProc', 'Processo (SEI)', a.processo)}${f('aPreg', 'Pregão', a.pregao)}
           ${f('aObj', 'Objeto', a.objeto, 'text', 'span4')}
           ${f('aOrg', 'Órgão gerenciador', a.orgao, 'text', 'span2')}${f('aForn', 'Fornecedor', a.fornecedor)}${f('aCnpj', 'CNPJ', a.cnpj)}
           ${f('aEnd', 'Endereço do fornecedor', a.endereco, 'text', 'span2')}${f('aRep', 'Representante', a.representante)}${f('aTel', 'Telefone', a.telefone)}
@@ -1115,7 +1125,7 @@ function renderConfig() {
     if (!v('aNum')) { toast('Informe o número da ARP.', 'bad'); return; }
     if (atasList(true).some(s => s.ataId !== state.ataId && norm(s.ata.numero) === norm(v('aNum')))) { toast(`Já existe a ARP ${v('aNum')}.`, 'bad'); return; }
     if (v('aIni') && v('aFim') && v('aFim') < v('aIni')) { toast('O fim da vigência é anterior ao início.', 'bad'); return; }
-    commit('Dados da ata atualizados', s => Object.assign(s.ata, { numero: v('aNum'), dataAssinatura: v('aAss'), processo: v('aProc'), pregao: v('aPreg'), objeto: v('aObj'), orgao: v('aOrg'), fornecedor: v('aForn'), cnpj: v('aCnpj'), endereco: v('aEnd'), representante: v('aRep'), telefone: v('aTel'), email: v('aMail'), prazoEntrega: v('aPrazo'), vigenciaInicio: v('aIni'), vigenciaFim: v('aFim'), alertaDias: al === '' ? '' : Math.max(0, Math.round(+al)), alertaPct: isNaN(pct) ? 20 : pct }));
+    commit('Dados da ata atualizados', s => Object.assign(s.ata, { nome: v('aNome'), numero: v('aNum'), dataAssinatura: v('aAss'), processo: v('aProc'), pregao: v('aPreg'), objeto: v('aObj'), orgao: v('aOrg'), fornecedor: v('aForn'), cnpj: v('aCnpj'), endereco: v('aEnd'), representante: v('aRep'), telefone: v('aTel'), email: v('aMail'), prazoEntrega: v('aPrazo'), vigenciaInicio: v('aIni'), vigenciaFim: v('aFim'), alertaDias: al === '' ? '' : Math.max(0, Math.round(+al)), alertaPct: isNaN(pct) ? 20 : pct }));
     toast('Dados da ata salvos.', 'good');
   };
 }
@@ -1123,7 +1133,7 @@ function renderConfig() {
 /* ---------- Resumo para a área de transferência ---------- */
 async function copySummary() {
   const c = calc(), T = c.T;
-  const txt = [`ARP ${state.ata.numero} — ${state.ata.objeto}`, `Posição em ${new Date().toLocaleDateString('pt-BR')}`, '',
+  const txt = [`${arpTitulo(state.ata)} — ${state.ata.objeto}`, `Posição em ${new Date().toLocaleDateString('pt-BR')}`, '',
     `Valor registrado: ${fm(T.vc)}`, `Empenhado: ${fm(T.ve)} (${fp(T.ve / T.vc)})`, `Executado em OFs: ${fm(T.vx)} (${fp(T.vx / (T.ve || 1))} do empenhado)`,
     `A executar nos empenhos: ${fm(T.va)}`, `Saldo livre da ata: ${fm(T.vl)}`, '', 'Saldo por item:',
     ...c.itens.map(ci => `  ${ci.it.id}. ${ci.it.nome}: ${fq(ci.livre)} de ${fq(ci.contr)} ${ci.it.unidade} (${fm(ci.vl)})`), '', 'Notas de empenho:',
@@ -1401,7 +1411,7 @@ function buildXlsx() {
   lan.filter = `A1:I${Math.max(2, r - 1)}`;
 
   // ---------- ARP: itens e saldo ----------
-  arp.set(0, 1, `ARP ${a.numero}${a.objeto ? ' — ' + a.objeto : ''}`, S.title); arp.merge(0, 1, 9, 1); arp.heights[1] = 24;
+  arp.set(0, 1, `${arpTitulo(a)}${a.objeto ? ' — ' + a.objeto : ''}`, S.title); arp.merge(0, 1, 9, 1); arp.heights[1] = 24;
   const info = [a.fornecedor && `Fornecedor: ${a.fornecedor}${a.cnpj ? ' (' + a.cnpj + ')' : ''}`, a.processo && `Processo: ${a.processo}`, a.vigenciaFim && `Validade da ARP: ${dt(a.vigenciaFim)}`, `Gerado em ${new Date().toLocaleDateString('pt-BR')} · quantidades somadas da aba “Lançamentos”`].filter(Boolean).join('  ·  ');
   arp.set(0, 2, info, S.note); arp.merge(0, 2, 9, 2);
   hdr(arp, 3, [['Item', 6], ['Descrição', 60], ['Und.', 7], ['Qtd registrada', 13], ['Preço unit.', 13], ['Valor registrado', 16], ['Empenhado', 12], ['Executado (OFs)', 13], ['Saldo da ARP', 12], ['Empenhado a executar', 14]]);
@@ -1520,14 +1530,14 @@ async function loadParsed(ns, source) {
   const ex = atasList(true).find(s => norm(s.ata.numero) === norm(ns.ata.numero));
   delete ns.rev; delete ns.updatedAt; delete ns.updatedBy;
   if (ex) {
-    if (!await confirmDialog(`A <b>ARP ${esc(ns.ata.numero)}</b> já está cadastrada (${ex.empenhos.length} NE, ${ex.ordens.length} OF). Substituir os dados dela pelos de <b>${esc(source)}</b>?`, { title: 'Ata já cadastrada', ok: 'Substituir', danger: true })) return false;
+    if (!await confirmDialog(`A <b>${esc(arpTitulo(ns.ata))}</b> já está cadastrada (${ex.empenhos.length} NE, ${ex.ordens.length} OF). Substituir os dados dela pelos de <b>${esc(source)}</b>?`, { title: 'Ata já cadastrada', ok: 'Substituir', danger: true })) return false;
     ns.ataId = ex.ataId; ns.log = [...ex.log];
   } else if (atasMap()[ns.ataId]) ns.ataId = uid();
   await installAta(ns, { logMsg: `Dados importados de ${source}` });
   if (!state || state.ataId !== ns.ataId) return false;
   const inc = consistency(calc());
   if (inc.length) toast(`Importado com ${inc.length} inconsistência(s) — veja os alertas no painel.`, 'bad');
-  else toast(ex ? `ARP ${ns.ata.numero} atualizada a partir de ${source}.` : `ARP ${ns.ata.numero} importada.`, 'good');
+  else toast(ex ? `${arpTitulo(ns.ata)} atualizada a partir de ${source}.` : `${arpTitulo(ns.ata)} importada.`, 'good');
   return true;
 }
 function pickFile(accept, onFile = loadFileObject) {

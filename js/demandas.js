@@ -57,33 +57,75 @@ async function saveDemanda(d, msg) {
   }
 }
 
+/** Descreve o que mudou numa demanda (vai para o histórico). Retorna '' se nada mudou. */
+function demDiff(a, b) {
+  const out = [], dt = x => x ? fmtDate(x) : '—';
+  if (a.titulo !== b.titulo) out.push(`Título: “${b.titulo}”`);
+  if (a.responsavel !== b.responsavel) out.push(`Responsável: ${respNome(a.responsavel)} → ${respNome(b.responsavel)}`);
+  if (a.status !== b.status) out.push(`Situação: ${DEM_STATUS[a.status]} → ${DEM_STATUS[b.status]}`);
+  if (a.prioridade !== b.prioridade) out.push(`Prioridade: ${DEM_PRIOR[a.prioridade]} → ${DEM_PRIOR[b.prioridade]}`);
+  if (a.inicio !== b.inicio) out.push(`Início: ${dt(a.inicio)} → ${dt(b.inicio)}`);
+  if (a.prazo !== b.prazo) out.push(`Prazo: ${dt(a.prazo)} → ${dt(b.prazo)}`);
+  if (String(a.alertaDias) !== String(b.alertaDias)) out.push(`Alerta: ${b.alertaDias === '' ? 'padrão' : b.alertaDias + ' dias'}`);
+  if (a.processo !== b.processo) out.push(`Processo: ${b.processo || '—'}`);
+  if (a.ataId !== b.ataId) { const s = b.ataId && Store.get('atas', b.ataId); out.push(`ARP: ${s ? arpTitulo(s.ata) : 'nenhuma'}`); }
+  if (a.descricao !== b.descricao) out.push('Descrição alterada');
+  const ca = new Map((a.checklist || []).map(c => [c.id, c])), cb = new Map(b.checklist.map(c => [c.id, c]));
+  b.checklist.forEach(c => { const o = ca.get(c.id); if (!o) out.push(`Etapa incluída: “${c.texto}”`); else { if (o.texto !== c.texto) out.push(`Etapa renomeada: “${o.texto}” → “${c.texto}”`); if (o.feito !== c.feito) out.push(`Etapa “${c.texto}” ${c.feito ? 'concluída' : 'reaberta'}`); } });
+  ca.forEach((c, id) => { if (!cb.has(id)) out.push(`Etapa removida: “${c.texto}”`); });
+  return out.join(' · ');
+}
+/** Histórico de todas as demandas (mais recente primeiro). */
+function demHistorico() {
+  const all = [];
+  demList().forEach(d => d.log.forEach(l => all.push({ ...l, d })));
+  all.sort((x, y) => y.ts - x.ts);
+  openModal({
+    wide: true, dismissable: true, title: 'Histórico das demandas', sub: `${all.length} movimentação(ões) registradas`,
+    body: `<div class="dem-hist" style="max-height:60vh">${all.length ? all.slice(0, 500).map(l => `<div class="log-item" style="cursor:pointer" data-id="${l.d.id}"><time>${new Date(l.ts).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</time><div style="flex:1"><b>${esc(l.d.titulo)}</b><br>${esc(l.msg)}</div>${l.by ? `<span class="muted">${esc(Store.nomeDe(l.by))}</span>` : ''}</div>`).join('') : '<div class="empty"><b>Sem registros</b></div>'}</div>`,
+    foot: '<button class="btn" data-close>Fechar</button>',
+    onMount: m => m.addEventListener('click', e => { const r = e.target.closest('[data-id]'); if (r) { closeModal(); demandaForm(r.dataset.id); } })
+  });
+}
+
 /* ---------------- formulário ---------------- */
 function demandaForm(id, pre = {}) {
   const d0 = id ? Store.get('demandas', id) : null;
   const d = normDemanda(JSON.parse(JSON.stringify(d0 || { inicio: todayISO(), responsavel: Store.mode === 'cloud' ? Store.userEmail() : '', ...pre })));
   const users = Store.users();
   const atas = atasList();
+  // Responsável: administradores atribuem a qualquer usuário; os demais só a si mesmos.
+  const eu = Store.userEmail(), adm = Store.isAdmin();
+  const opcoes = [...users.map(u => ({ v: u.email, t: u.nome || u.email }))];
+  if (d.responsavel && !opcoes.some(o => o.v === d.responsavel)) opcoes.push({ v: d.responsavel, t: respNome(d.responsavel) });
+  const podeEscolher = r => adm || r === eu || r === d.responsavel;
+  const respSelect = `<select id="dResp" ${adm ? '' : 'title="Somente administradores atribuem demandas a outras pessoas"'}>
+    <option value="" ${!d.responsavel ? 'selected' : ''} ${adm || !d.responsavel ? '' : 'disabled'}>— sem responsável —</option>
+    ${opcoes.map(o => `<option value="${esc(o.v)}" ${d.responsavel === o.v ? 'selected' : ''} ${podeEscolher(o.v) ? '' : 'disabled'}>${esc(o.t)}${o.v === eu ? ' (você)' : ''}</option>`).join('')}</select>`;
+  const hist = [...d.log].reverse();
   openModal({
     wide: true, title: d0 ? 'Editar demanda' : 'Nova demanda',
     sub: d0 ? `Criada${d.log[0] ? ' em ' + new Date(d.log[0].ts).toLocaleDateString('pt-BR') + ' por ' + esc(Store.nomeDe(d.log[0].by)) : ''}` : 'Defina responsável, prazos e o checklist de etapas.',
     body: `<div class="form-grid">
         <label class="field span4"><span>Título *</span><input id="dTit" value="${esc(d.titulo)}" placeholder="ex.: Instalar persianas do Fórum Cível"></label>
         <label class="field span4"><span>Descrição</span><textarea id="dDesc">${esc(d.descricao)}</textarea></label>
-        <label class="field span2"><span>Responsável</span><input id="dResp" list="dlUsers" value="${esc(d.responsavel)}" placeholder="nome ou e-mail"><datalist id="dlUsers">${users.map(u => `<option value="${esc(u.email)}">${esc(u.nome)}</option>`).join('')}</datalist></label>
+        <label class="field span2"><span>Responsável${adm ? '' : ' <small class="muted">(só administradores atribuem a outros)</small>'}</span>${respSelect}</label>
         <label class="field"><span>Situação</span><select id="dSt">${Object.entries(DEM_STATUS).map(([k, v]) => `<option value="${k}" ${d.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
         <label class="field"><span>Prioridade</span><select id="dPr">${Object.entries(DEM_PRIOR).map(([k, v]) => `<option value="${k}" ${d.prioridade === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
         <label class="field"><span>Início</span><input id="dIni" type="date" value="${d.inicio}"></label>
         <label class="field"><span>Prazo final</span><input id="dPrazo" type="date" value="${d.prazo}"></label>
         <label class="field"><span>Alertar quantos dias antes</span><input id="dAl" type="number" min="0" value="${esc(d.alertaDias)}" placeholder="${ALERTA_PADRAO.demanda} (padrão)"></label>
         <label class="field"><span>Processo (SEI)</span><input id="dProc" value="${esc(d.processo)}"></label>
-        <label class="field span4"><span>ARP relacionada (opcional)</span><select id="dAta"><option value="">— nenhuma —</option>${atas.map(s => `<option value="${s.ataId}" ${d.ataId === s.ataId ? 'selected' : ''}>ARP ${esc(s.ata.numero)} — ${esc(s.ata.objeto || '')}</option>`).join('')}</select></label>
+        <label class="field span4"><span>ARP relacionada (opcional)</span><select id="dAta"><option value="">— nenhuma —</option>${atas.map(s => `<option value="${s.ataId}" ${d.ataId === s.ataId ? 'selected' : ''}>${esc(arpTitulo(s.ata))} — ${esc(s.ata.objeto || '')}</option>`).join('')}</select></label>
       </div>
       <div class="section-title" style="display:flex;justify-content:space-between;align-items:center">Checklist <span class="muted" id="dPct" style="text-transform:none;letter-spacing:0"></span></div>
       <div class="progress" style="margin-bottom:12px"><i id="dBar" style="width:0;background:var(--good)"></i></div>
       <div id="dChk" class="chk-list"></div>
       <div style="display:flex;gap:8px;margin-top:10px"><input id="dNovo" placeholder="Nova etapa — Enter para adicionar" style="flex:1;border:1px solid var(--line-2);border-radius:12px;padding:9px 12px;outline:0"><button type="button" class="btn sm" id="dAdd">${ic('plus', 14)} Adicionar</button></div>
-      <ul class="err-list" id="dErr" style="margin-top:14px"></ul>`,
-    foot: `${d0 ? `<button class="btn ghost danger" id="dDel" style="margin-right:auto">${ic('trash', 15)} Excluir</button>` : '<span class="grow"></span>'}<button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="dSave">${ic('save', 16)} Salvar</button>`,
+      <ul class="err-list" id="dErr" style="margin-top:14px"></ul>
+      ${d0 ? `<div class="section-title">Histórico de movimentações (${hist.length})</div>
+      <div class="dem-hist">${hist.length ? hist.map(l => `<div class="log-item"><time>${new Date(l.ts).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</time><div style="flex:1">${esc(l.msg)}</div>${l.by ? `<span class="muted">${esc(Store.nomeDe(l.by))}</span>` : ''}</div>`).join('') : '<div class="muted" style="padding:8px 0">Sem registros.</div>'}</div>` : ''}`,
+    foot: `${d0 && adm ? `<button class="btn ghost danger" id="dDel" style="margin-right:auto">${ic('trash', 15)} Excluir</button>` : '<span class="grow"></span>'}<button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="dSave">${ic('save', 16)} Salvar</button>`,
     onMount: m => {
       const drawChk = () => {
         $('#dChk', m).innerHTML = d.checklist.length ? d.checklist.map((c, i) => `<div class="chk-row ${c.feito ? 'done' : ''}"><label class="chk"><input type="checkbox" data-ck="${i}" ${c.feito ? 'checked' : ''}> <input class="chk-txt" data-tx="${i}" value="${esc(c.texto)}"></label>
@@ -103,8 +145,9 @@ function demandaForm(id, pre = {}) {
       const add = () => { const t = $('#dNovo', m).value.trim(); if (!t) return; d.checklist.push({ id: uid(), texto: t, feito: false }); $('#dNovo', m).value = ''; drawChk(); $('#dNovo', m).focus(); };
       $('#dAdd', m).onclick = add;
       $('#dNovo', m).addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); add(); } });
-      if (d0) $('#dDel', m).onclick = async () => {
+      if (d0 && adm) $('#dDel', m).onclick = async () => {
         closeModal();
+        if (!Store.isAdmin()) { toast('Somente administradores podem excluir.', 'bad'); return; }
         if (!await confirmDialog(`Excluir a demanda <b>${esc(d0.titulo)}</b>? Não é possível desfazer.`, { title: 'Excluir demanda', ok: 'Excluir', danger: true })) return;
         try { await Store.del('demandas', d0.id); toast('Demanda excluída.'); } catch (e) { toast('Não foi possível excluir: ' + e.message, 'bad'); }
         render();
@@ -119,9 +162,12 @@ function demandaForm(id, pre = {}) {
         Object.assign(d, { titulo: v('dTit'), descricao: $('#dDesc', m).value.trim(), responsavel: v('dResp'), status: st, prioridade: v('dPr'), inicio: v('dIni'), prazo: v('dPrazo'), alertaDias: al === '' ? '' : Math.max(0, Math.round(+al)), processo: v('dProc'), ataId: v('dAta'), checklist: d.checklist.filter(c => c.texto.trim()) });
         if (st === 'concluida' && antes !== 'concluida') d.concluidaEm = todayISO();
         if (st !== 'concluida') d.concluidaEm = '';
+        if (!adm && d.responsavel && d.responsavel !== eu && d.responsavel !== (d0 && d0.responsavel)) { toast('Somente administradores atribuem demandas a outras pessoas.', 'bad'); return; }
         if (d0) d.rev = d0.rev;
         closeModal();
-        if (await saveDemanda(d, d0 ? (antes !== st ? `Situação: ${DEM_STATUS[st]}` : 'Demanda alterada') : 'Demanda criada')) toast('Demanda salva.', 'good');
+        const msg = d0 ? demDiff(d0, d) : `Demanda criada${d.responsavel ? ' · responsável: ' + respNome(d.responsavel) : ''}${d.prazo ? ' · prazo ' + fmtDate(d.prazo) : ''}`;
+        if (!msg) { toast('Nada foi alterado.'); return; }
+        if (await saveDemanda(d, msg)) toast('Demanda salva.', 'good');
       };
       drawChk();
     }
@@ -158,7 +204,7 @@ function demToolbar(vista) {
     <select class="pill" id="demResp"><option value="">Todos os responsáveis</option>${resps.map(r => `<option value="${esc(r)}" ${ui.demResp === r ? 'selected' : ''}>${esc(respNome(r))}</option>`).join('')}<option value="-" ${ui.demResp === '-' ? 'selected' : ''}>Sem responsável</option></select>
     <select class="pill" id="demStatus"><option value="">Todas as situações</option><option value="abertas" ${ui.demStatus === 'abertas' ? 'selected' : ''}>Abertas</option><option value="atrasadas" ${ui.demStatus === 'atrasadas' ? 'selected' : ''}>Atrasadas</option>${Object.entries(DEM_STATUS).map(([k, v]) => `<option value="${k}" ${ui.demStatus === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
     <div class="seg">${[['quadro', 'Quadro'], ['lista', 'Lista']].map(([k, v]) => `<button class="${vista === k ? 'on' : ''}" onclick="ui.demVista='${k}';location.hash='demandas';render()">${v}</button>`).join('')}<button class="${vista === 'gantt' ? 'on' : ''}" onclick="location.hash='gantt'">Gantt</button></div>
-    <div class="grow"></div><button class="btn primary" onclick="demandaForm()">${ic('plus', 16)} Nova demanda</button></div>`;
+    <div class="grow"></div><button class="btn" onclick="demHistorico()">${ic('historico', 16)} Histórico</button><button class="btn primary" onclick="demandaForm()">${ic('plus', 16)} Nova demanda</button></div>`;
 }
 function wireDemToolbar() {
   const s = $('#demSearch');
@@ -190,7 +236,7 @@ function demCard(d) {
   const ata = d.ataId ? Store.get('atas', d.ataId) : null;
   return `<div class="dem-card prior-${d.prioridade} ${demAtrasada(d) ? 'late' : ''}" onclick="if(!event.target.closest('input,select,button'))demandaForm('${d.id}')">
     <div class="dem-top"><b>${esc(d.titulo)}</b>${d.prioridade === 'alta' || d.prioridade === 'urgente' ? `<span class="chip ${d.prioridade === 'urgente' ? 'bad' : 'warn'}">${DEM_PRIOR[d.prioridade]}</span>` : ''}</div>
-    <div class="dem-meta"><span>${ic('user', 13)} ${esc(respNome(d.responsavel))}</span>${ata ? `<span>${ic('atas', 13)} ARP ${esc(ata.ata.numero)}</span>` : ''}</div>
+    <div class="dem-meta"><span>${ic('user', 13)} ${esc(respNome(d.responsavel))}</span>${ata ? `<span>${ic('atas', 13)} ${esc(arpTitulo(ata.ata))}</span>` : ''}</div>
     <div class="dem-meta">${prazoChip(d)}${d.checklist.length ? `<span class="chip">${ic('check', 12)} ${feitos}/${d.checklist.length}</span>` : ''}</div>
     <div class="progress" style="margin-top:10px;height:6px"><i style="width:${p * 100}%;background:${DEM_COR[d.status]}"></i></div>
     ${d.checklist.length && demAberta(d) ? `<div class="dem-chk">${d.checklist.slice(0, 6).map(c => `<label class="chk ${c.feito ? 'done' : ''}"><input type="checkbox" ${c.feito ? 'checked' : ''} onchange="toggleEtapa('${d.id}','${c.id}')"> ${esc(c.texto)}</label>`).join('')}${d.checklist.length > 6 ? `<small class="muted">+${d.checklist.length - 6} etapa(s)</small>` : ''}</div>` : ''}

@@ -165,7 +165,7 @@ function casarItens(s, linhas, av) {
       const best = (cands.length ? cands : s.itens).map(x => ({ x, sc: simil(x.descricao || x.nome, l.desc) })).sort((a, b) => b.sc - a.sc)[0];
       if (best && (cands.length || best.sc >= 0.35)) it = best.x;
     }
-    if (!it) { av.push(`Linha ${l.n} (“${l.desc.slice(0, 60)}…”, ${fq(l.quantidade)} × ${fm(l.preco)}) não corresponde a nenhum item da ARP ${s.ata.numero}.`); return; }
+    if (!it) { av.push(`Linha ${l.n} (“${l.desc.slice(0, 60)}…”, ${fq(l.quantidade)} × ${fm(l.preco)}) não corresponde a nenhum item da ${arpTitulo(s.ata)}.`); return; }
     if (Math.abs(it.preco - l.preco) >= 0.006) av.push(`Linha ${l.n}: preço ${fm(l.preco)} difere do registrado no item ${it.id} (${fm(it.preco)}).`);
     quantidades[it.id] = r2((quantidades[it.id] || 0) + l.quantidade);
   });
@@ -177,7 +177,7 @@ async function escolherAta(msg) {
     modalOnClose = () => res(null);
     openModal({
       title: 'Qual ARP?', sub: msg, dismissable: true,
-      body: `<label class="field"><span>Ata de Registro de Preços</span><select id="eAta">${atas.map(s => `<option value="${s.ataId}" ${state?.ataId === s.ataId ? 'selected' : ''}>ARP ${esc(s.ata.numero)} — ${esc(s.ata.fornecedor || s.ata.objeto)}</option>`).join('')}</select></label>`,
+      body: `<label class="field"><span>Ata de Registro de Preços</span><select id="eAta">${atas.map(s => `<option value="${s.ataId}" ${state?.ataId === s.ataId ? 'selected' : ''}>${esc(arpTitulo(s.ata))} — ${esc(s.ata.fornecedor || s.ata.objeto)}</option>`).join('')}</select></label>`,
       foot: `<button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="eOk">Continuar</button>`,
       onMount: m => { $('#eOk', m).onclick = () => { const id = $('#eAta', m).value; modalOnClose = null; closeModal(); res(Store.get('atas', id)); }; }
     });
@@ -213,7 +213,7 @@ async function importarPdfArquivo(file, tipo = null) {
   if (tipo === 'arp') {
     const r = parseARP(lido.texto);
     if (ocrAviso) r.avisos.unshift(ocrAviso);
-    if (r.ata.numero && atasList(true).some(s => norm(s.ata.numero) === norm(r.ata.numero))) r.avisos.unshift(`A ARP ${r.ata.numero} já está cadastrada.`);
+    if (r.ata.numero && atasList(true).some(s => norm(s.ata.numero) === norm(r.ata.numero))) r.avisos.unshift(`A ${arpTitulo(r.ata)} já está cadastrada.`);
     novaAtaForm(r); return;
   }
   const linhas = parseLinhasItens(lido.texto.length > 80 ? lido.texto : lido.linhas.join('\n'));

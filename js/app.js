@@ -27,7 +27,7 @@ function navHtml(r) {
   let h = link('home', al.length ? String(al.length) : null);
   h += lbl('Atas de Registro de Preços') + link('atas', alA ? String(alA) : atasList().length);
   if (state) {
-    h += `<div class="nav-sub"><div class="nav-lbl" style="padding-top:6px">ARP ${esc(state.ata.numero)} <a href="#atas" title="Trocar de ata" style="float:right;text-transform:none;letter-spacing:0">trocar</a></div>`;
+    h += `<div class="nav-sub"><div class="nav-lbl" style="padding-top:6px">${esc(arpTitulo(state.ata))} <a href="#atas" title="Trocar de ata" style="float:right;text-transform:none;letter-spacing:0">trocar</a></div>`;
     h += ['painel', 'itens', 'empenhos', 'ordens', 'historico', 'config'].map(k => link(k, k === 'empenhos' ? state.empenhos.length : k === 'ordens' ? state.ordens.length : k === 'itens' ? state.itens.length : null)).join('') + '</div>';
   }
   h += lbl('Demandas') + link('demandas', alD ? String(alD) : demList().filter(demAberta).length) + link('gantt');
@@ -42,6 +42,7 @@ function syncChip() {
 }
 function render() {
   if (!Store.ready) return;
+  document.body.classList.toggle('not-admin', !Store.isAdmin()); // esconde botões de exclusão
   let r = route();
   if (ROUTES[r].ata && !state) r = 'atas';
   if (r !== 'tv') stopTV();
@@ -57,9 +58,9 @@ function render() {
   if (ata) {
     c = calc();
     const a = state.ata, vi = validInfo(a.vigenciaFim, alAta(a), true);
-    $('#pageTitle').textContent = `${ROUTES[r].t} · ARP ${a.numero}`;
+    $('#pageTitle').textContent = `${ROUTES[r].t} · ${arpTitulo(a)}`;
     $('#pageSub').innerHTML = `${esc(a.objeto)}${a.fornecedor ? ` · ${esc(a.fornecedor)}` : ''} · <span class="chip click ${vi ? vi.cls : 'warn'}" style="padding:1px 9px" onclick="ataValidadeForm()" title="Clique para alterar a vigência/validade da ARP">${ic('cal', 12)} ${vi ? 'ARP ' + vi.txt : 'informar validade da ARP'}</span>`;
-    document.title = `ARP ${a.numero} · Controle`;
+    document.title = `${arpTitulo(a)} · Controle`;
     $('#btnUndo').disabled = !undoStack.length; $('#btnRedo').disabled = !redoStack.length;
   } else {
     $('#pageSub').textContent = { home: 'Resumo das atas, demandas e prazos', atas: 'Escolha uma ata para ver o painel, empenhos e ordens de fornecimento', demandas: 'Responsáveis, prazos, checklist e andamento', gantt: 'Cronograma semanal das demandas', usuarios: '' }[r] || '';
@@ -89,7 +90,7 @@ closeModal = function () { _closeModal(); if (pendingRender) { pendingRender = f
     if (col === 'atas' && state) {
       const s = Store.get('atas', state.ataId);
       if (!s) { closeAta(); toast('A ata que estava aberta foi excluída por outro usuário.', 'bad'); }
-      else if (s !== state) { state = s; undoStack = []; redoStack = []; if (ids.includes(s.ataId) && s.updatedBy && s.updatedBy !== Store.userEmail()) toast(`ARP ${s.ata.numero} atualizada por ${Store.nomeDe(s.updatedBy)}.`, 'info'); }
+      else if (s !== state) { state = s; undoStack = []; redoStack = []; if (ids.includes(s.ataId) && s.updatedBy && s.updatedBy !== Store.userEmail()) toast(`${arpTitulo(s.ata)} atualizada por ${Store.nomeDe(s.updatedBy)}.`, 'info'); }
     }
     scheduleRender();
   });
@@ -106,5 +107,5 @@ closeModal = function () { _closeModal(); if (pendingRender) { pendingRender = f
   // PWA: funciona como aplicativo instalado
   if ('serviceWorker' in navigator && /^(https:|http:\/\/localhost|http:\/\/127\.)/.test(location.href)) navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW', e));
   let deferred = null;
-  addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; const b = $('#btnInstall'); b.classList.remove('hidden'); b.onclick = async () => { deferred.prompt(); await deferred.userChoice; deferred = null; b.classList.add('hidden'); }; });
+  mostrarBotaoInstalar(); // o evento de instalação é tratado em home.js
 })();
