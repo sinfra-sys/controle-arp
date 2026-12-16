@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controle de ARPs e Demandas</title>
+<meta name="description" content="Controle de Atas de Registro de Preços, notas de empenho, ordens de fornecimento e demandas do setor.">
+<meta name="theme-color" content="#257de0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <a class="brand" href="#home"><div class="logo">ARP</div><div><b>Controle</b><small>ARPs e Demandas</small></div></a>
+    <nav id="nav"></nav>
+    <div class="side-foot">
+      <div id="userBox" class="user-box"></div>
+      <button id="btnInstall" class="btn sm hidden" style="margin-top:10px;width:100%;justify-content:center">Instalar aplicativo</button>
+    </div>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div><h1 id="pageTitle">Início</h1><div class="sub" id="pageSub"></div></div>
+      <div class="top-actions">
+        <span id="syncChip" class="chip"></span>
+        <button id="btnUndo" class="icon-btn" title="Desfazer (Ctrl+Z)"></button>
+        <button id="btnRedo" class="icon-btn" title="Refazer (Ctrl+Y)"></button>
+        <button id="btnExport" class="btn" title="Baixar a planilha desta ata"></button>
+      </div>
+    </header>
+    <section id="view"></section>
+  </main>
+</div>
+<div id="gate" class="gate"><div class="gate-box"><div class="spinner"></div></div></div>
+<div id="modalRoot"></div>
+<div id="toasts"></div>
+<div id="tip"></div>
+<input type="file" id="fileInput" class="hidden">
+<datalist id="unidades"><option>un</option><option>m</option><option>m²</option><option>m³</option><option>kg</option><option>g</option><option>L</option><option>mL</option><option>cx</option><option>pç</option><option>par</option><option>rolo</option><option>pct</option><option>conjunto</option><option>kit</option><option>h</option><option>diária</option><option>mês</option><option>serviço</option></datalist>
+
+<!-- Firebase (nuvem). Sem configuração em firebase-config.js o sistema roda em modo local. -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="js/store.js"></script>
+<script src="js/arp.js"></script>
+<script src="js/pdf.js"></script>
+<script src="js/demandas.js"></script>
+<script src="js/gmail.js"></script>
+<script src="js/home.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+rules_version = '2';
+// Regras de segurança do Firestore — cole em: Firebase > Firestore Database > Regras > Publicar
+// Só lê e grava quem estiver na lista config/acesso.emails (login Google).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function email() { return request.auth.token.email.lower(); }
+    function logado() { return request.auth != null && request.auth.token.email_verified == true; }
+    function acesso() { return get(/databases/$(database)/documents/config/acesso).data; }
+    function autorizado() { return logado() && email() in acesso().emails; }
+    function admin() { return logado() && email() in acesso().admins; }
+
+    match /config/acesso {
+      allow read: if autorizado();
+      // primeira instalação: o primeiro a entrar vira administrador (só funciona se o documento não existir)
+      allow create: if logado() && request.resource.data.admins == [email()] && request.resource.data.emails == [email()];
+      allow update: if admin() && email() in request.resource.data.admins;
+    }
+    match /atas/{id} {
+      allow read, create, update: if autorizado();
+      allow delete: if admin();
+    }
+    match /demandas/{id} {
+      allow read, write: if autorizado();
+    }
+  }
+}
