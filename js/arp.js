@@ -125,8 +125,8 @@ function normalizeState(s) {
   s.ata = { ...DEFAULT_ATA, ...(s.ata || {}) };
   if (!Array.isArray(s.ata.setores)) s.ata.setores = [];
   s.itens = (s.itens || []).map(i => ({ id: +i.id, nome: i.nome || shortName(i.descricao) || ('Item ' + i.id), descricao: i.descricao || '', unidade: i.unidade || 'un', quantidade: r2(i.quantidade), preco: r2(i.preco) }));
-  s.empenhos = (s.empenhos || []).map(e => ({ id: e.id || uid(), numero: String(e.numero || ''), data: e.data || '', validade: e.validade || '', alertaDias: e.alertaDias ?? '', processo: e.processo || '', obs: e.obs || '', quantidades: cleanQ(e.quantidades) }));
-  s.ordens = (s.ordens || []).map(o => ({ id: o.id || uid(), numero: String(o.numero || ''), empenhoId: o.empenhoId, data: o.data || '', prazo: o.prazo || '', validade: o.validade || '', alertaDias: o.alertaDias ?? '', status: STATUS[o.status] ? o.status : 'emitida', local: o.local || '', obs: o.obs || '', quantidades: cleanQ(o.quantidades) }));
+  s.empenhos = (s.empenhos || []).map(e => ({ id: e.id || uid(), numero: String(e.numero || ''), data: e.data || '', validade: e.validade || '', alertaDias: e.alertaDias ?? '', processo: e.processo || '', obs: e.obs || '', arquivada: !!e.arquivada, quantidades: cleanQ(e.quantidades) }));
+  s.ordens = (s.ordens || []).map(o => ({ id: o.id || uid(), numero: String(o.numero || ''), empenhoId: o.empenhoId, data: o.data || '', prazo: o.prazo || '', validade: o.validade || '', alertaDias: o.alertaDias ?? '', status: STATUS[o.status] ? o.status : 'emitida', local: o.local || '', obs: o.obs || '', arquivada: !!o.arquivada, quantidades: cleanQ(o.quantidades) }));
   s.log = Array.isArray(s.log) ? s.log.slice(-500) : [];
   return s;
 }
@@ -208,7 +208,9 @@ async function excluirAta(id) {
 const itemById = id => state.itens.find(i => i.id === +id);
 const empById = id => state.empenhos.find(e => e.id === id);
 function ofValue(o) { return r2(sum(state.itens, it => r2(q(o.quantidades[it.id]) * it.preco))); }
-function isLate(o) { return o.status === 'emitida' && o.prazo && daysUntil(o.prazo) < 0; }
+/** Arquivada: os prazos param de contar (sem alertas/atrasos), mas os valores continuam no saldo. */
+const ofArq = o => !!(o && (o.arquivada || state.empenhos.find(e => e.id === o.empenhoId)?.arquivada));
+function isLate(o) { return !ofArq(o) && o.status === 'emitida' && o.prazo && daysUntil(o.prazo) < 0; }
 /** Dias de antecedência do alerta de cada documento (campo vazio = padrão). */
 const dflt = (v, d) => (v === '' || v == null || isNaN(+v)) ? d : +v;
 const alAta = a => dflt(a?.alertaDias, ALERTA_PADRAO.ata);
@@ -234,12 +236,12 @@ function urgentList(c) {
   const out = [], a = state.ata;
   consistency(c).forEach(x => out.push({ tipo: 'inconsistencia', titulo: 'Inconsistência', det: x }));
   const dv = daysUntil(a.vigenciaFim);
-  if (dv != null && dv <= alAta(a)) out.push({ tipo: 'arp', titulo: dv < 0 ? `${arpTitulo(a)} com vigência encerrada` : `${arpTitulo(a)} vence em ${daysLabel(dv)}`, det: `Validade ${fmtDate(a.vigenciaFim)} · saldo livre ${fm(c.T.vl)}`, dias: dv });
+  if (!a.arquivada && dv != null && dv <= alAta(a)) out.push({ tipo: 'arp', titulo: dv < 0 ? `${arpTitulo(a)} com vigência encerrada` : `${arpTitulo(a)} vence em ${daysLabel(dv)}`, det: `Validade ${fmtDate(a.vigenciaFim)} · saldo livre ${fm(c.T.vl)}`, dias: dv });
   c.emps.forEach(ce => {
-    const d = daysUntil(ce.e.validade); if (d == null || neEncerrada(ce) || d > alNE(ce.e)) return;
+    const d = daysUntil(ce.e.validade); if (ce.e.arquivada || d == null || neEncerrada(ce) || d > alNE(ce.e)) return;
     out.push({ tipo: 'ne', titulo: d < 0 ? `Contrato da NE ${ce.e.numero} vencido` : `Contrato da NE ${ce.e.numero} vence em ${daysLabel(d)}`, det: `${arpTitulo(a)} · validade ${fmtDate(ce.e.validade)} · a executar ${fm(ce.vs)}`, dias: d });
   });
-  state.ordens.filter(o => o.status === 'emitida').forEach(o => {
+  state.ordens.filter(o => o.status === 'emitida' && !ofArq(o)).forEach(o => {
     const d = daysUntil(o.validade);
     if (d != null && d <= alOF(o)) out.push({ tipo: 'of', titulo: d < 0 ? `OF ${o.numero} vencida` : `OF ${o.numero} vence em ${daysLabel(d)}`, det: `${arpTitulo(a)} · NE ${empById(o.empenhoId)?.numero || '?'} · validade ${fmtDate(o.validade)} · ${fm(ofValue(o))}`, dias: d });
     if (isLate(o)) out.push({ tipo: 'atraso', titulo: `OF ${o.numero} com entrega atrasada`, det: `${arpTitulo(a)} · prazo ${fmtDate(o.prazo)}`, dias: daysUntil(o.prazo) });
@@ -247,7 +249,7 @@ function urgentList(c) {
   return out;
 }
 const urgentCount = c => urgentList(c).length;
-const empExpired = e => e.validade && daysUntil(e.validade) < 0;
+const empExpired = e => !e.arquivada && e.validade && daysUntil(e.validade) < 0;
 
 function calc() {
   const empMap = {};
@@ -904,6 +906,18 @@ async function deleteItem(id) {
   if (!await confirmDialog(`Excluir o item <b>${esc(it.nome)}</b> da ata?`, { title: 'Excluir item', ok: 'Excluir', danger: true })) return;
   commit(`Item ${it.id} excluído`, s => { s.itens = s.itens.filter(x => x.id !== +id); });
 }
+/** Arquiva/desarquiva NE: prazos (validade do contrato e das OFs dela) param de contar; valores seguem no saldo. */
+function arquivarNE(id, v = true) {
+  const e = empById(id); if (!e) return;
+  commit(`Nota de empenho ${e.numero} ${v ? 'arquivada' : 'desarquivada'}`, s => { s.empenhos.find(x => x.id === id).arquivada = v; });
+  toast(`NE ${e.numero} ${v ? 'arquivada — prazos não contam mais' : 'desarquivada'}.`, 'good', { label: 'Desfazer', fn: undo });
+}
+/** Arquiva/desarquiva OF: validade e prazo de entrega param de contar; o valor segue executado. */
+function arquivarOF(id, v = true) {
+  const o = state.ordens.find(x => x.id === id); if (!o) return;
+  commit(`OF ${o.numero} ${v ? 'arquivada' : 'desarquivada'}`, s => { s.ordens.find(x => x.id === id).arquivada = v; });
+  toast(`OF ${o.numero} ${v ? 'arquivada — prazos não contam mais' : 'desarquivada'}.`, 'good', { label: 'Desfazer', fn: undo });
+}
 function setOFStatus(id, st) {
   const o = state.ordens.find(x => x.id === id);
   if (!o || o.status === st) return;
@@ -973,7 +987,7 @@ function renderPainel(c) {
   const empsHtml = c.emps.length ? c.emps.map(ce => `<div class="emp-mini" onclick="location.hash='empenhos'" data-tip="${esc(`<b class="t">NE ${esc(ce.e.numero)}</b>${tipRow('', 'Empenhado', fm(ce.ve))}${tipRow('var(--c-exe)', 'Executado', fm(ce.vx))}${tipRow('', 'Saldo', fm(ce.vs))}${tipRow('', 'OFs', ce.ofs.length)}`)}">
       <div class="top"><b>NE ${esc(ce.e.numero)}</b>${empStatusChip(ce)}</div>
       <div class="progress"><i style="width:${Math.min(100, ce.pct * 100)}%"></i></div>
-      <div class="meta"><span>${fm(ce.vx)} de ${fm(ce.ve)}</span><span>${fp(ce.pct)} executado</span></div>${ce.e.validade && !neEncerrada(ce) ? `<div style="margin-top:8px">${validChip(ce.e.validade, alNE(ce.e), true)}</div>` : ''}</div>`).join('')
+      <div class="meta"><span>${fm(ce.vx)} de ${fm(ce.ve)}</span><span>${fp(ce.pct)} executado</span></div>${ce.e.validade && !ce.e.arquivada && !neEncerrada(ce) ? `<div style="margin-top:8px">${validChip(ce.e.validade, alNE(ce.e), true)}</div>` : ''}</div>`).join('')
     : `<div class="empty"><b>Nenhuma nota de empenho</b>Cadastre a primeira para começar.</div>`;
 
   // Evolução mensal
@@ -1012,6 +1026,7 @@ function renderPainel(c) {
     </div>`;
 }
 function empStatusChip(ce) {
+  if (ce.e.arquivada) return `<span class="chip">${ic('archive', 12)} Arquivada</span>`;
   if (ce.ve > 0 && ce.vs <= 0.005) return `<span class="chip good">${ic('check', 12)} Concluído</span>`;
   if (!ce.ofs.length) return `<span class="chip">Sem OF</span>`;
   return `<span class="chip info">Em execução</span>`;
@@ -1024,7 +1039,7 @@ function alertsHtml(c) {
   if (!a.vigenciaFim) al('info', 'info', 'Validade da ARP não informada', `Cadastre em <a href="#config">Dados da ata</a> para receber avisos.`);
   const pct = (a.alertaPct || 0) / 100;
   c.itens.forEach(ci => { if (ci.contr && ci.livre / ci.contr < pct) al('warn', 'alert', `Item ${ci.it.id} com saldo baixo`, `${esc(ci.it.nome)}: restam ${fq(ci.livre)} ${esc(ci.it.unidade)} (${fp(ci.livre / ci.contr)}).`); });
-  const pend = state.ordens.filter(o => o.status === 'emitida' && !isLate(o)).length;
+  const pend = state.ordens.filter(o => o.status === 'emitida' && !ofArq(o) && !isLate(o)).length;
   if (pend) al('info', 'ordens', `${pend} OF(s) aguardando entrega`, '');
   if (!out.length || out.every(x => x.includes('alert info'))) out.unshift(`<div class="alert good">${ic('check', 18)}<div><b>Tudo em ordem</b>Nenhum saldo excedido ou prazo vencendo.</div></div>`);
   return out.join('');
@@ -1062,8 +1077,8 @@ function renderEmpenhos(c) {
   $('#view').innerHTML = `
     <div class="toolbar"><label class="search">${ic('search', 16)}<input id="empSearch" placeholder="Buscar NE, observação ou OF…  ( / )" value="${esc(ui.empSearch)}"></label><div class="grow"></div>
       <span class="muted">Saldo livre da ata: <b style="color:var(--ink)">${fm(c.T.vl)}</b></span><button class="btn primary" onclick="empenhoForm()">${ic('plus', 16)} Nova nota de empenho</button></div>
-    ${list.length ? `<div class="emp-cards">${list.map(ce => `<div class="card emp-card">
-      <div class="hd"><div><h3>NE ${esc(ce.e.numero)}</h3><small>${ce.e.data ? 'Emitida em ' + fmtDate(ce.e.data) : 'Data não informada'}${ce.e.obs ? ' · ' + esc(ce.e.obs) : ''}</small></div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${empStatusChip(ce)}${!neEncerrada(ce) ? (ce.e.validade ? validChip(ce.e.validade, alNE(ce.e), true).replace('</svg>', '</svg> Contrato:') : '<span class="chip click" onclick="empenhoForm(\'' + ce.e.id + '\')">' + ic('cal', 12) + ' informar validade do contrato</span>') : ''}</div></div>
+    ${list.length ? `<div class="emp-cards">${list.map(ce => `<div class="card emp-card ${ce.e.arquivada ? 'arq' : ''}">
+      <div class="hd"><div><h3>NE ${esc(ce.e.numero)}</h3><small>${ce.e.data ? 'Emitida em ' + fmtDate(ce.e.data) : 'Data não informada'}${ce.e.obs ? ' · ' + esc(ce.e.obs) : ''}</small></div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${empStatusChip(ce)}${!ce.e.arquivada && !neEncerrada(ce) ? (ce.e.validade ? validChip(ce.e.validade, alNE(ce.e), true).replace('</svg>', '</svg> Contrato:') : '<span class="chip click" onclick="empenhoForm(\'' + ce.e.id + '\')">' + ic('cal', 12) + ' informar validade do contrato</span>') : ''}</div></div>
       <div class="vals"><div><small>Empenhado</small><b>${fm(ce.ve)}</b></div><div><small>Executado</small><b>${fm(ce.vx)}</b></div><div><small>Saldo</small><b style="color:${ce.vs > 0 ? 'var(--primary-d)' : 'inherit'}">${fm(ce.vs)}</b></div></div>
       <div class="progress" data-tip="${esc(`${fp(ce.pct)} executado`)}"><i style="width:${Math.min(100, ce.pct * 100)}%"></i></div>
       <div class="table-wrap" style="margin-top:14px"><table class="tbl"><thead><tr><th>Item</th><th class="num">Empenhado</th><th class="num">Executado</th><th class="num">Saldo</th></tr></thead><tbody>
@@ -1072,8 +1087,8 @@ function renderEmpenhos(c) {
       <div class="section-title" style="margin:16px 0 6px">Ordens de fornecimento (${ce.ofs.length})</div>
       <div class="of-list">${ce.ofs.length ? [...ce.ofs].sort((a, b) => a.numero.localeCompare(b.numero, 'pt-BR', { numeric: true })).map(o => { const late = isLate(o); return `<div class="of-row" onclick="ofForm('${o.id}')" title="Abrir OF ${esc(o.numero)}">
           <b>OF ${esc(o.numero)}</b><span class="muted">${o.data ? fmtDate(o.data) : 'sem data'}${o.prazo ? ' · entrega ' + fmtDate(o.prazo) : ''}</span>
-          <span class="chip ${late ? 'bad' : o.status === 'emitida' ? 'info' : 'good'}">${late ? 'Atrasada' : STATUS[o.status]}</span><b class="num">${fm(ofValue(o))}</b></div>`; }).join('') : '<span class="muted" style="font-size:12.5px">Nenhuma ordem de fornecimento emitida.</span>'}</div>
-      <div class="acts"><button class="btn sm primary" onclick="ofForm(null,{empenhoId:'${ce.e.id}'})" ${ce.vs > 0 && !empExpired(ce.e) ? '' : 'disabled'} title="${empExpired(ce.e) ? 'NE vencida' : ''}">${ic('plus', 14)} Nova OF</button><button class="btn sm" onclick="empenhoForm('${ce.e.id}')">${ic('edit', 14)} Editar</button><button class="btn sm ghost adm-only" style="margin-left:auto" onclick="deleteEmpenho('${ce.e.id}')">${ic('trash', 14)} Excluir</button></div>
+          <span class="chip ${ofArq(o) ? '' : late ? 'bad' : o.status === 'emitida' ? 'info' : 'good'}">${ofArq(o) ? ic('archive', 11) + ' Arquivada' : late ? 'Atrasada' : STATUS[o.status]}</span><b class="num">${fm(ofValue(o))}</b></div>`; }).join('') : '<span class="muted" style="font-size:12.5px">Nenhuma ordem de fornecimento emitida.</span>'}</div>
+      <div class="acts"><button class="btn sm primary" onclick="ofForm(null,{empenhoId:'${ce.e.id}'})" ${ce.vs > 0 && !empExpired(ce.e) && !ce.e.arquivada ? '' : 'disabled'} title="${ce.e.arquivada ? 'NE arquivada' : empExpired(ce.e) ? 'NE vencida' : ''}">${ic('plus', 14)} Nova OF</button><button class="btn sm" onclick="empenhoForm('${ce.e.id}')">${ic('edit', 14)} Editar</button><button class="btn sm" onclick="arquivarNE('${ce.e.id}',${!ce.e.arquivada})" title="${ce.e.arquivada ? 'Voltar a contar os prazos desta NE e das OFs dela' : 'Parar de contar os prazos desta NE e das OFs dela (o saldo continua contando)'}">${ic('archive', 14)} ${ce.e.arquivada ? 'Desarquivar' : 'Arquivar'}</button><button class="btn sm ghost adm-only" style="margin-left:auto" onclick="deleteEmpenho('${ce.e.id}')">${ic('trash', 14)} Excluir</button></div>
     </div>`).join('')}</div>` : `<div class="card empty"><b>${s ? 'Nenhum resultado' : 'Nenhuma nota de empenho'}</b>${s ? 'Tente outro termo.' : 'Clique em “Nova nota de empenho”.'}</div>`}`;
   const inp = $('#empSearch');
   inp.oninput = () => { ui.empSearch = inp.value; const pos = inp.selectionStart; render(); const n = $('#empSearch'); n.focus(); n.setSelectionRange(pos, pos); };
@@ -1097,13 +1112,13 @@ function renderOrdens(c) {
     $('#ofTable').innerHTML = list.length ? `<div class="table-wrap" style="border:0"><table class="tbl"><thead><tr><th>OF</th><th>Nota de empenho</th><th>Emissão</th><th>Prazo de entrega</th><th>Validade</th><th>Situação</th><th>Itens</th><th class="num">Valor</th><th></th></tr></thead><tbody>
       ${list.map(o => {
         const late = isLate(o), its = state.itens.filter(it => q(o.quantidades[it.id]));
-        return `<tr><td><b>${esc(o.numero)}</b>${o.local ? `<small>${esc(o.local)}</small>` : ''}</td><td>NE ${esc(empById(o.empenhoId)?.numero || '?')}</td><td>${fmtDate(o.data)}</td>
+        return `<tr class="${ofArq(o) ? 'arq' : ''}"><td><b>${esc(o.numero)}</b>${ofArq(o) ? ' <span class="chip" style="padding:1px 7px">arquivada</span>' : ''}${o.local ? `<small>${esc(o.local)}</small>` : ''}</td><td>NE ${esc(empById(o.empenhoId)?.numero || '?')}</td><td>${fmtDate(o.data)}</td>
         <td>${o.prazo ? `${fmtDate(o.prazo)}${late ? `<small style="color:var(--bad-ink);font-weight:600">${-daysUntil(o.prazo)} dia(s) de atraso</small>` : ''}` : '—'}</td>
-        <td>${o.validade ? `${fmtDate(o.validade)}${o.status === 'emitida' && daysUntil(o.validade) <= alOF(o) ? `<small><span class="chip bad" style="padding:1px 8px;margin-top:4px">${ic('alert', 11)} ${daysUntil(o.validade) < 0 ? daysLabel(daysUntil(o.validade)) : daysUntil(o.validade) === 0 ? 'vence hoje' : 'faltam ' + daysLabel(daysUntil(o.validade))}</span></small>` : o.status === 'emitida' ? `<small>faltam ${daysLabel(daysUntil(o.validade))}</small>` : ''}` : '—'}</td>
+        <td>${o.validade && ofArq(o) ? `${fmtDate(o.validade)}<small><span class="chip" style="padding:1px 8px;margin-top:4px">${ic('archive', 11)} arquivada — prazo não conta</span></small>` : o.validade ? `${fmtDate(o.validade)}${o.status === 'emitida' && daysUntil(o.validade) <= alOF(o) ? `<small><span class="chip bad" style="padding:1px 8px;margin-top:4px">${ic('alert', 11)} ${daysUntil(o.validade) < 0 ? daysLabel(daysUntil(o.validade)) : daysUntil(o.validade) === 0 ? 'vence hoje' : 'faltam ' + daysLabel(daysUntil(o.validade))}</span></small>` : o.status === 'emitida' ? `<small>faltam ${daysLabel(daysUntil(o.validade))}</small>` : ''}` : '—'}</td>
         <td><select class="inline st-${late ? 'atrasada' : o.status}" data-st="${o.id}">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${k === 'emitida' && late ? 'Atrasada' : v}</option>`).join('')}</select></td>
         <td>${its.map(it => `<span class="chip" style="margin:2px 4px 2px 0" data-tip="${esc(`<b class="t">${esc(it.nome)}</b>${tipRow('', 'Quantidade', `${fq(o.quantidades[it.id])} ${esc(it.unidade)}`)}${tipRow('', 'Valor', fm(q(o.quantidades[it.id]) * it.preco))}`)}">Item ${it.id}: ${fq(o.quantidades[it.id])} ${esc(it.unidade)}</span>`).join('')}${o.obs ? `<small>${esc(o.obs)}</small>` : ''}</td>
         <td class="num"><b>${fm(ofValue(o))}</b></td>
-        <td class="actions"><button class="icon-btn plain" title="Editar" onclick="ofForm('${o.id}')">${ic('edit', 16)}</button><button class="icon-btn plain" title="Duplicar" onclick="ofForm(null,{copyFrom:state.ordens.find(x=>x.id==='${o.id}')})">${ic('copy', 16)}</button><button class="icon-btn plain" title="Imprimir OF" onclick="printOF('${o.id}')">${ic('print', 16)}</button><button class="icon-btn plain del adm-only" title="Excluir" onclick="deleteOF('${o.id}')">${ic('trash', 16)}</button></td></tr>`;
+        <td class="actions"><button class="icon-btn plain" title="Editar" onclick="ofForm('${o.id}')">${ic('edit', 16)}</button><button class="icon-btn plain" title="Duplicar" onclick="ofForm(null,{copyFrom:state.ordens.find(x=>x.id==='${o.id}')})">${ic('copy', 16)}</button><button class="icon-btn plain" title="Imprimir OF" onclick="printOF('${o.id}')">${ic('print', 16)}</button><button class="icon-btn plain ${o.arquivada ? 'on' : ''}" title="${o.arquivada ? 'Desarquivar OF (prazos voltam a contar)' : empById(o.empenhoId)?.arquivada ? 'A NE desta OF está arquivada' : 'Arquivar OF (prazos param de contar; o valor segue executado)'}" onclick="arquivarOF('${o.id}',${!o.arquivada})">${ic('archive', 16)}</button><button class="icon-btn plain del adm-only" title="Excluir" onclick="deleteOF('${o.id}')">${ic('trash', 16)}</button></td></tr>`;
       }).join('')}</tbody><tfoot><tr><td colspan="7">${list.length} ordem(ns) de fornecimento</td><td class="num">${fm(total)}</td><td></td></tr></tfoot></table></div>`
       : `<div class="empty"><b>Nenhuma ordem de fornecimento encontrada</b>${state.ordens.length ? 'Ajuste os filtros.' : 'Clique em “Nova ordem de fornecimento”.'}</div>`;
     $$('[data-st]').forEach(sel => sel.onchange = () => setOFStatus(sel.dataset.st, sel.value));
