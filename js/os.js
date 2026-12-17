@@ -115,6 +115,8 @@ function wireCamposEditor(root, campos, it) {
 /* ---------------- Subitens dentro do formulário da OF ---------------- */
 /** HTML da caixa de subitens de um item (linha extra da tabela da OF). */
 function subBoxHtml(it, lista, campos) {
+  // item com campos mas sem subitens ainda: linha compacta com o botão
+  if (!lista.length) return `<div class="sub-vazio"><button type="button" class="btn sm" data-subadd="${it.id}">${ic('plus', 13)} Subitem ${it.id}.1</button><span class="muted">Preencha ${campos.map(c => esc(c.nome)).join(', ') || 'a anotação'} em cada subitem (ex.: cada janela). A quantidade do item será a soma.</span></div>`;
   const n = 1 + campos.length + 3; // anotação + campos + qtd/total/custo
   return `<table class="tbl sub-tbl"><thead><tr><th style="width:44px">Sub</th><th>Anotação / local</th>${campos.map(c => `<th>${esc(c.nome)}${c.unidade ? ` <small>(${esc(c.unidade)})</small>` : ''}</th>`).join('')}<th class="num">Qtd.</th><th class="num">Total</th><th class="num">Custo</th><th></th></tr></thead><tbody>
     ${lista.map((s, i) => `<tr data-si="${i}"><td class="muted">${it.id}.${i + 1}</td>

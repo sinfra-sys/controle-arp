@@ -589,7 +589,8 @@ function ofForm(editId, opts = {}) {
       const drawBox = id => {
         const it = itemOf(id), row = $(`[data-subrow="${id}"]`, m); if (!it || !row) return;
         if (subs[id] && !subs[id].length) delete subs[id];
-        row.hidden = !subs[id]; $(`[data-box="${id}"]`, m).innerHTML = subs[id] ? subBoxHtml(it, subs[id], it.campos || []) : '';
+        const e = empById(sel.value), temCampos = (it.campos || []).length && q(e?.quantidades[id]) > 0;
+        row.hidden = !subs[id] && !temCampos; $(`[data-box="${id}"]`, m).innerHTML = subs[id] || temCampos ? subBoxHtml(it, subs[id] || [], it.campos || []) : '';
         if (!subs[id]) { const inp = $(`.qin[data-id="${id}"]`, m); if (inp) { inp.readOnly = false; inp.value = ''; } }
         recalcSubs();
       };
@@ -605,7 +606,7 @@ function ofForm(editId, opts = {}) {
             <td class="num qe"></td><td class="num outras"></td><td class="num disp"></td>
             <td class="num"><div class="qty-in"><input class="qin" data-id="${it.id}" inputmode="decimal" autocomplete="off" placeholder="${has ? '0,00' : 'não empenhado'}" value="${has ? init : (init || '')}" ${has || init ? '' : 'disabled'}><button type="button" class="mini" data-max="${it.id}" ${has ? '' : 'disabled'} title="Usar todo o saldo do empenho">máx</button><button type="button" class="mini" data-subadd="${it.id}" ${has ? '' : 'disabled'} title="Dividir em subitens (anotação/local e campos do item, ex.: cor e medidas)">+ sub</button></div><div class="row-err"></div></td>
             <td class="num val"></td></tr>
-            <tr class="sub-row" data-subrow="${it.id}" ${subs[it.id] ? '' : 'hidden'}><td colspan="6"><div class="sub-box" data-box="${it.id}">${subs[it.id] ? subBoxHtml(it, subs[it.id], it.campos || []) : ''}</div></td></tr>`;
+            <tr class="sub-row" data-subrow="${it.id}" ${subs[it.id] || (has && (it.campos || []).length) ? '' : 'hidden'}><td colspan="6"><div class="sub-box" data-box="${it.id}">${subs[it.id] || (has && (it.campos || []).length) ? subBoxHtml(it, subs[it.id] || [], it.campos || []) : ''}</div></td></tr>`;
         }).join('');
         $$('[data-max]', m).forEach(b => b.onclick = () => {
           const id = b.dataset.max, inp = $(`.qin[data-id="${id}"]`, m);
