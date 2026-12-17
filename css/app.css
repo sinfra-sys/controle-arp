@@ -400,3 +400,7 @@ body.tv-mode main{padding:0}
 .nav-ata:hover{background:var(--surface-2);color:var(--ink)}
 .nav-ata.cur{color:var(--primary-d);font-weight:700}
 .logo.img{background:none;padding:0;box-shadow:none;overflow:hidden}.logo.img img{width:100%;height:100%;object-fit:contain;display:block}
+/* arquivados */
+tr.arq td{color:var(--ink-3)}tr.arq td b{color:var(--ink-2)}
+.emp-card.arq{opacity:.75}
+.icon-btn.on{color:var(--primary-d);background:color-mix(in srgb,var(--primary) 12%,transparent)}
