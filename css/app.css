@@ -404,3 +404,20 @@ body.tv-mode main{padding:0}
 tr.arq td{color:var(--ink-3)}tr.arq td b{color:var(--ink-2)}
 .emp-card.arq{opacity:.75}
 .icon-btn.on{color:var(--primary-d);background:color-mix(in srgb,var(--primary) 12%,transparent)}
+
+/* campos da ata e subitens da OF */
+.cp-tbl input:not([type=checkbox]),.cp-tbl select{width:100%;border:1px solid var(--line-2);border-radius:9px;padding:6px 9px;font:inherit;font-size:13px;background:var(--surface)}
+.cp-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sub-row>td{background:var(--surface-2);padding:6px 10px 12px 28px!important}
+.sub-tbl{font-size:12.5px;background:var(--surface);border-radius:10px}
+.sub-tbl th{font-size:11px;padding:6px 6px}.sub-tbl td{padding:4px 6px}
+.sub-tbl input,.sub-tbl select{width:100%;min-width:70px;border:1px solid var(--line-2);border-radius:8px;padding:5px 7px;font:inherit;font-size:12.5px;background:var(--surface)}
+.sub-tbl input.num{text-align:right;min-width:62px;max-width:90px}
+.sub-tbl td:nth-child(2) input{min-width:180px}
+.sub-tbl .sub-calc{white-space:nowrap;color:var(--ink-2)}
+.sub-tbl tfoot td{border-top:1px solid var(--line)}
+.qin[readonly]{background:var(--surface-2);color:var(--ink-2)}
+.icon-btn.sei-btn{font-size:10px;font-weight:800;letter-spacing:.3px;width:auto;padding:0 6px;color:var(--primary-d)}
+.sei-prev{border:1px solid var(--line);border-radius:12px;padding:18px 22px;background:#fff;color:#000;font-family:Calibri,Arial,sans-serif;font-size:13px;max-height:46vh;overflow:auto}
+.sei-prev table{border-collapse:collapse}.sei-prev p{margin:4px 0}
+.chk-pill{position:relative}.chk-pill input{left:0;top:0;width:1px;height:1px}
