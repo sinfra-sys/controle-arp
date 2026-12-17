@@ -421,3 +421,4 @@ tr.arq td{color:var(--ink-3)}tr.arq td b{color:var(--ink-2)}
 .sei-prev{border:1px solid var(--line);border-radius:12px;padding:18px 22px;background:#fff;color:#000;font-family:Calibri,Arial,sans-serif;font-size:13px;max-height:46vh;overflow:auto}
 .sei-prev table{border-collapse:collapse}.sei-prev p{margin:4px 0}
 .chk-pill{position:relative}.chk-pill input{left:0;top:0;width:1px;height:1px}
+.sub-vazio{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px}
