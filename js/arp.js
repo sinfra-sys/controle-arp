@@ -95,7 +95,7 @@ function setorFiltro(id, val) {
 }
 const passaSetor = (arr, f) => !f || (f === '-' ? !(arr || []).length : (arr || []).includes(f));
 
-const DEFAULT_ATA = { nome: '', setores: [], numero: '', objeto: '', orgao: '', fornecedor: '', cnpj: '', endereco: '', representante: '', telefone: '', email: '', processo: '', pregao: '', dataAssinatura: '', prazoEntrega: '', vigenciaInicio: '', vigenciaFim: '', alertaPct: 20, alertaDias: 60, arquivada: false };
+const DEFAULT_ATA = { nome: '', setores: [], campos: [], numero: '', objeto: '', orgao: '', fornecedor: '', cnpj: '', endereco: '', representante: '', telefone: '', email: '', processo: '', pregao: '', dataAssinatura: '', prazoEntrega: '', vigenciaInicio: '', vigenciaFim: '', alertaPct: 20, alertaDias: 60, arquivada: false };
 /** Título da ata: ARP + nome + número (ex.: ARP Persianas 08/2026). */
 const arpTitulo = a => 'ARP ' + (a && a.nome ? a.nome.trim() + ' ' : '') + (a ? a.numero : '');
 const STATUS = { emitida: 'Emitida', entregue: 'Entregue', paga: 'Paga / liquidada' };
@@ -124,9 +124,10 @@ function normalizeState(s) {
   s.ataId = s.ataId || uid();
   s.ata = { ...DEFAULT_ATA, ...(s.ata || {}) };
   if (!Array.isArray(s.ata.setores)) s.ata.setores = [];
+  s.ata.campos = normCampos(s.ata.campos);
   s.itens = (s.itens || []).map(i => ({ id: +i.id, nome: i.nome || shortName(i.descricao) || ('Item ' + i.id), descricao: i.descricao || '', unidade: i.unidade || 'un', quantidade: r2(i.quantidade), preco: r2(i.preco) }));
-  s.empenhos = (s.empenhos || []).map(e => ({ id: e.id || uid(), numero: String(e.numero || ''), data: e.data || '', validade: e.validade || '', alertaDias: e.alertaDias ?? '', processo: e.processo || '', obs: e.obs || '', arquivada: !!e.arquivada, quantidades: cleanQ(e.quantidades) }));
-  s.ordens = (s.ordens || []).map(o => ({ id: o.id || uid(), numero: String(o.numero || ''), empenhoId: o.empenhoId, data: o.data || '', prazo: o.prazo || '', validade: o.validade || '', alertaDias: o.alertaDias ?? '', status: STATUS[o.status] ? o.status : 'emitida', local: o.local || '', obs: o.obs || '', arquivada: !!o.arquivada, quantidades: cleanQ(o.quantidades) }));
+  s.empenhos = (s.empenhos || []).map(e => ({ id: e.id || uid(), numero: String(e.numero || ''), data: e.data || '', validade: e.validade || '', alertaDias: e.alertaDias ?? '', processo: e.processo || '', obs: e.obs || '', arquivada: !!e.arquivada, contrato: e.contrato || '', epContrato: e.epContrato || '', epNE: e.epNE || '', quantidades: cleanQ(e.quantidades) }));
+  s.ordens = (s.ordens || []).map(o => ({ id: o.id || uid(), numero: String(o.numero || ''), empenhoId: o.empenhoId, data: o.data || '', prazo: o.prazo || '', validade: o.validade || '', alertaDias: o.alertaDias ?? '', status: STATUS[o.status] ? o.status : 'emitida', local: o.local || '', obs: o.obs || '', arquivada: !!o.arquivada, quantidades: cleanQ(o.quantidades), subitens: normSubitens(o.subitens), ...(o.sei ? { sei: o.sei } : {}) }));
   s.log = Array.isArray(s.log) ? s.log.slice(-500) : [];
   return s;
 }
@@ -412,6 +413,7 @@ function wireItemSearch(m) {
       const inp = $('.qin', tr), has = inp && parseNum(inp.value) > 0;
       const ok = (!t || t.split(/\s+/).every(w => tr.dataset.s.includes(w))) && (!only || has);
       tr.style.display = ok ? '' : 'none'; if (ok) vis++;
+      const sr = tr.nextElementSibling; if (sr && sr.classList.contains('sub-row')) sr.style.display = ok ? '' : 'none';
     });
     $('.iCount', m).textContent = vis < tot ? `${vis} de ${tot} itens` : `${tot} itens`;
   };
@@ -485,6 +487,20 @@ function empenhoForm(editId, pre = null) {
         $('#fSave', m).disabled = chk.errs.length > 0;
         return { d, chk };
       };
+      m.addEventListener('input', ev => {
+        const t = ev.target; if (!t.classList.contains('sub-in')) return;
+        const s = subs[t.dataset.it]?.[+t.dataset.i]; if (!s) return;
+        const k = t.dataset.k;
+        if (k === 'desc') s.desc = t.value; else if (k === 'qtd') s.qtd = campoNum(t.value) ?? 0; else s.v[k.slice(2)] = t.value;
+        recalcSubs();
+      });
+      m.addEventListener('click', ev => {
+        const b = ev.target.closest('button'); if (!b) return;
+        const add = b.dataset.subadd, rm = b.dataset.subrm, dup = b.dataset.subdup;
+        if (add) { const l = (subs[add] ||= []); l.push(novoSub(add, l[l.length - 1])); drawBox(add); update(); $$(`[data-box="${add}"] .sub-in[data-k="desc"]`, m).pop()?.focus(); }
+        if (rm) { const [id, i] = rm.split(':'); subs[id].splice(+i, 1); drawBox(id); update(); }
+        if (dup) { const [id, i] = dup.split(':'); const c = JSON.parse(JSON.stringify(subs[id][+i])); c.id = uid(); subs[id].splice(+i + 1, 0, c); drawBox(id); update(); }
+      });
       m.addEventListener('input', update);
       $$('[data-max]', m).forEach(b => b.onclick = () => {
         const id = b.dataset.max, inp = $(`.qin[data-id="${id}"]`, m);
@@ -502,7 +518,13 @@ function empenhoForm(editId, pre = null) {
         closeModal(); toast(`Nota de empenho ${d.numero} salva.`, 'good');
       };
       $('#fSave', m).onclick = save;
-      m.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || (ev.target.tagName === 'INPUT' && ev.target.type !== 'date'))) { ev.preventDefault(); save(); } });
+      m.addEventListener('keydown', ev => {
+        // Enter num subitem cria o próximo (copiando anotação, cor etc.)
+        if (ev.key === 'Enter' && !ev.ctrlKey && ev.target.classList.contains('sub-in')) {
+          ev.preventDefault(); const id = ev.target.dataset.it, l = subs[id]; l.splice(+ev.target.dataset.i + 1, 0, novoSub(id, l[+ev.target.dataset.i])); drawBox(id); update();
+          const nx = $(`[data-box="${id}"] tr[data-si="${+ev.target.dataset.i + 1}"] .sub-in.num`, m); nx && nx.focus(); return;
+        }
+        if (ev.key === 'Enter' && (ev.ctrlKey || (ev.target.tagName === 'INPUT' && ev.target.type !== 'date'))) { ev.preventDefault(); save(); } });
       const filt = wireItemSearch(m);
       m.addEventListener('input', ev => { if (ev.target.classList.contains('qin')) { /* mantém filtro "só com quantidade" atualizado */ } });
       if (pre) { $('.iSo', m).checked = true; filt(); }
@@ -543,6 +565,32 @@ function ofForm(editId, opts = {}) {
     onMount: m => {
       let tried = false, filt = null;
       const sel = $('#fEmp', m); sel.value = empId;
+      // subitens (1.1, 1.2…) com os campos definidos na ata; a quantidade do item é a soma deles
+      const campos = state.ata.campos || [];
+      const subs = JSON.parse(JSON.stringify(normSubitens(base?.subitens)));
+      const itemOf = id => state.itens.find(i => i.id === +id);
+      const novoSub = (id, de) => ({ id: uid(), desc: de ? de.desc : '', v: de ? Object.fromEntries(campos.filter(c => c.tipo === 'lista' || c.tipo === 'texto').map(c => [c.id, de.v[c.id] ?? ''])) : {}, qtd: 1 });
+      const recalcSubs = () => {
+        Object.keys(subs).forEach(id => {
+          const it = itemOf(id), box = $(`[data-box="${id}"]`, m), inp = $(`.qin[data-id="${id}"]`, m); if (!it || !box) return;
+          let tot = 0, cus = 0;
+          subs[id].forEach((s, i) => {
+            const tr = $(`tr[data-si="${i}"]`, box); if (!tr) return;
+            const st = subTotal(s, campos), c = r2(st * it.preco); tot += st; cus += c;
+            $$('.sub-calc', tr).forEach(sp => { const cp = campos.find(x => x.id === sp.dataset.c); sp.textContent = cp ? (campoTexto(cp, s, campos) || '—') : ''; });
+            $('.sub-tot', tr).textContent = `${fq(st)} ${it.unidade}`; $('.sub-cus', tr).textContent = fm(c);
+          });
+          $('.sub-sum', box) && ($('.sub-sum', box).innerHTML = `<b>${fq(tot)} ${esc(it.unidade)}</b>`); $('.sub-sumc', box) && ($('.sub-sumc', box).innerHTML = `<b>${fm(cus)}</b>`);
+          if (inp) { if (subs[id].length) { inp.value = fmtIn(r2(tot)); inp.readOnly = true; inp.title = 'Soma dos subitens'; } else { inp.readOnly = false; inp.title = ''; } }
+        });
+      };
+      const drawBox = id => {
+        const it = itemOf(id), row = $(`[data-subrow="${id}"]`, m); if (!it || !row) return;
+        if (subs[id] && !subs[id].length) delete subs[id];
+        row.hidden = !subs[id]; $(`[data-box="${id}"]`, m).innerHTML = subs[id] ? subBoxHtml(it, subs[id], campos) : '';
+        if (!subs[id]) { const inp = $(`.qin[data-id="${id}"]`, m); if (inp) { inp.readOnly = false; inp.value = ''; } }
+        recalcSubs();
+      };
       const drawRows = () => {
         const prev = {}; $$('.qin', m).forEach(i => prev[i.dataset.id] = i.value);
         const e = empById(sel.value);
@@ -553,13 +601,15 @@ function ofForm(editId, opts = {}) {
           const init = prev[it.id] ?? fmtIn(base?.quantidades?.[it.id]);
           return `<tr data-id="${it.id}" data-s="${esc(searchKey(it))}" class="${has ? '' : 'disabled'}"><td><b>${it.id}. ${esc(it.nome)}</b><small>${esc(it.unidade)} · ${fm(it.preco)} / ${esc(it.unidade)}</small></td>
             <td class="num qe"></td><td class="num outras"></td><td class="num disp"></td>
-            <td class="num"><div class="qty-in"><input class="qin" data-id="${it.id}" inputmode="decimal" autocomplete="off" placeholder="${has ? '0,00' : 'não empenhado'}" value="${has ? init : (init || '')}" ${has || init ? '' : 'disabled'}><button type="button" class="mini" data-max="${it.id}" ${has ? '' : 'disabled'} title="Usar todo o saldo do empenho">máx</button></div><div class="row-err"></div></td>
-            <td class="num val"></td></tr>`;
+            <td class="num"><div class="qty-in"><input class="qin" data-id="${it.id}" inputmode="decimal" autocomplete="off" placeholder="${has ? '0,00' : 'não empenhado'}" value="${has ? init : (init || '')}" ${has || init ? '' : 'disabled'}><button type="button" class="mini" data-max="${it.id}" ${has ? '' : 'disabled'} title="Usar todo o saldo do empenho">máx</button><button type="button" class="mini" data-subadd="${it.id}" ${has ? '' : 'disabled'} title="Dividir em subitens (anotação/local e campos da ata, ex.: cor e medidas)">+ sub</button></div><div class="row-err"></div></td>
+            <td class="num val"></td></tr>
+            <tr class="sub-row" data-subrow="${it.id}" ${subs[it.id] ? '' : 'hidden'}><td colspan="6"><div class="sub-box" data-box="${it.id}">${subs[it.id] ? subBoxHtml(it, subs[it.id], campos) : ''}</div></td></tr>`;
         }).join('');
         $$('[data-max]', m).forEach(b => b.onclick = () => {
           const id = b.dataset.max, inp = $(`.qin[data-id="${id}"]`, m);
           inp.value = fmtIn(Math.max(0, checkOF(read(), editId).rows[id].disp)); update(); inp.focus();
         });
+        recalcSubs();
         filt && filt();
       };
       const read = () => {
@@ -590,19 +640,42 @@ function ofForm(editId, opts = {}) {
         return { d, chk };
       };
       sel.onchange = () => { drawRows(); update(); };
+      m.addEventListener('input', ev => {
+        const t = ev.target; if (!t.classList.contains('sub-in')) return;
+        const s = subs[t.dataset.it]?.[+t.dataset.i]; if (!s) return;
+        const k = t.dataset.k;
+        if (k === 'desc') s.desc = t.value; else if (k === 'qtd') s.qtd = campoNum(t.value) ?? 0; else s.v[k.slice(2)] = t.value;
+        recalcSubs();
+      });
+      m.addEventListener('click', ev => {
+        const b = ev.target.closest('button'); if (!b) return;
+        const add = b.dataset.subadd, rm = b.dataset.subrm, dup = b.dataset.subdup;
+        if (add) { const l = (subs[add] ||= []); l.push(novoSub(add, l[l.length - 1])); drawBox(add); update(); $$(`[data-box="${add}"] .sub-in[data-k="desc"]`, m).pop()?.focus(); }
+        if (rm) { const [id, i] = rm.split(':'); subs[id].splice(+i, 1); drawBox(id); update(); }
+        if (dup) { const [id, i] = dup.split(':'); const c = JSON.parse(JSON.stringify(subs[id][+i])); c.id = uid(); subs[id].splice(+i + 1, 0, c); drawBox(id); update(); }
+      });
       m.addEventListener('input', update);
       const save = () => {
         tried = true;
         const { d, chk } = update();
         if (chk.errs.length || chk.empty) { toast('Corrija os erros antes de salvar.', 'bad'); return; }
         const rec = { ...d, quantidades: cleanQ(d.quantidades) };
+        rec.subitens = normSubitens(Object.fromEntries(Object.entries(subs).filter(([id]) => q(rec.quantidades[id]) > 0)));
         const ne = empById(d.empenhoId).numero;
         if (o) commit(`OF ${d.numero} (NE ${ne}) alterada`, s => Object.assign(s.ordens.find(x => x.id === editId), rec));
         else commit(`OF ${d.numero} emitida na NE ${ne} (${fm(sum(state.itens, it => q(rec.quantidades[it.id]) * it.preco))})`, s => s.ordens.push({ id: uid(), ...rec }));
-        closeModal(); toast(`Ordem de fornecimento ${d.numero} salva.`, 'good');
+        closeModal();
+        const salvo = o ? editId : state.ordens[state.ordens.length - 1]?.id;
+        toast(`Ordem de fornecimento ${d.numero} salva.`, 'good', { label: 'Exportar p/ SEI', fn: () => exportarSEI(salvo) });
       };
       $('#fSave', m).onclick = save;
-      m.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.ctrlKey || (ev.target.tagName === 'INPUT' && ev.target.type !== 'date' && !ev.target.classList.contains('iBusca')))) { ev.preventDefault(); save(); } });
+      m.addEventListener('keydown', ev => {
+        // Enter num subitem cria o próximo (copiando anotação, cor etc.)
+        if (ev.key === 'Enter' && !ev.ctrlKey && ev.target.classList.contains('sub-in')) {
+          ev.preventDefault(); const id = ev.target.dataset.it, l = subs[id]; l.splice(+ev.target.dataset.i + 1, 0, novoSub(id, l[+ev.target.dataset.i])); drawBox(id); update();
+          const nx = $(`[data-box="${id}"] tr[data-si="${+ev.target.dataset.i + 1}"] .sub-in.num`, m); nx && nx.focus(); return;
+        }
+        if (ev.key === 'Enter' && (ev.ctrlKey || (ev.target.tagName === 'INPUT' && ev.target.type !== 'date' && !ev.target.classList.contains('iBusca')))) { ev.preventDefault(); save(); } });
       drawRows(); filt = wireItemSearch(m);
       if (o || opts.copyFrom || opts.pre) { $('.iSo', m).checked = true; filt(); }
       update();
@@ -1116,9 +1189,9 @@ function renderOrdens(c) {
         <td>${o.prazo ? `${fmtDate(o.prazo)}${late ? `<small style="color:var(--bad-ink);font-weight:600">${-daysUntil(o.prazo)} dia(s) de atraso</small>` : ''}` : '—'}</td>
         <td>${o.validade && ofArq(o) ? `${fmtDate(o.validade)}<small><span class="chip" style="padding:1px 8px;margin-top:4px">${ic('archive', 11)} arquivada — prazo não conta</span></small>` : o.validade ? `${fmtDate(o.validade)}${o.status === 'emitida' && daysUntil(o.validade) <= alOF(o) ? `<small><span class="chip bad" style="padding:1px 8px;margin-top:4px">${ic('alert', 11)} ${daysUntil(o.validade) < 0 ? daysLabel(daysUntil(o.validade)) : daysUntil(o.validade) === 0 ? 'vence hoje' : 'faltam ' + daysLabel(daysUntil(o.validade))}</span></small>` : o.status === 'emitida' ? `<small>faltam ${daysLabel(daysUntil(o.validade))}</small>` : ''}` : '—'}</td>
         <td><select class="inline st-${late ? 'atrasada' : o.status}" data-st="${o.id}">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${k === 'emitida' && late ? 'Atrasada' : v}</option>`).join('')}</select></td>
-        <td>${its.map(it => `<span class="chip" style="margin:2px 4px 2px 0" data-tip="${esc(`<b class="t">${esc(it.nome)}</b>${tipRow('', 'Quantidade', `${fq(o.quantidades[it.id])} ${esc(it.unidade)}`)}${tipRow('', 'Valor', fm(q(o.quantidades[it.id]) * it.preco))}`)}">Item ${it.id}: ${fq(o.quantidades[it.id])} ${esc(it.unidade)}</span>`).join('')}${o.obs ? `<small>${esc(o.obs)}</small>` : ''}</td>
+        <td>${its.map(it => `<span class="chip" style="margin:2px 4px 2px 0" data-tip="${esc(`<b class="t">${esc(it.nome)}</b>${tipRow('', 'Quantidade', `${fq(o.quantidades[it.id])} ${esc(it.unidade)}`)}${tipRow('', 'Valor', fm(q(o.quantidades[it.id]) * it.preco))}`)}">Item ${it.id}: ${fq(o.quantidades[it.id])} ${esc(it.unidade)}${o.subitens?.[it.id]?.length ? ` · ${o.subitens[it.id].length} subitens` : ''}</span>`).join('')}${o.obs ? `<small>${esc(o.obs)}</small>` : ''}</td>
         <td class="num"><b>${fm(ofValue(o))}</b></td>
-        <td class="actions"><button class="icon-btn plain" title="Editar" onclick="ofForm('${o.id}')">${ic('edit', 16)}</button><button class="icon-btn plain" title="Duplicar" onclick="ofForm(null,{copyFrom:state.ordens.find(x=>x.id==='${o.id}')})">${ic('copy', 16)}</button><button class="icon-btn plain" title="Imprimir OF" onclick="printOF('${o.id}')">${ic('print', 16)}</button><button class="icon-btn plain ${o.arquivada ? 'on' : ''}" title="${o.arquivada ? 'Desarquivar OF (prazos voltam a contar)' : empById(o.empenhoId)?.arquivada ? 'A NE desta OF está arquivada' : 'Arquivar OF (prazos param de contar; o valor segue executado)'}" onclick="arquivarOF('${o.id}',${!o.arquivada})">${ic('archive', 16)}</button><button class="icon-btn plain del adm-only" title="Excluir" onclick="deleteOF('${o.id}')">${ic('trash', 16)}</button></td></tr>`;
+        <td class="actions"><button class="icon-btn plain" title="Editar" onclick="ofForm('${o.id}')">${ic('edit', 16)}</button><button class="icon-btn plain" title="Duplicar" onclick="ofForm(null,{copyFrom:state.ordens.find(x=>x.id==='${o.id}')})">${ic('copy', 16)}</button><button class="icon-btn plain sei-btn" title="Exportar para o SEI (Ordem de Fornecimento formatada)" onclick="exportarSEI('${o.id}')">SEI</button><button class="icon-btn plain" title="Imprimir OF" onclick="printOF('${o.id}')">${ic('print', 16)}</button><button class="icon-btn plain ${o.arquivada ? 'on' : ''}" title="${o.arquivada ? 'Desarquivar OF (prazos voltam a contar)' : empById(o.empenhoId)?.arquivada ? 'A NE desta OF está arquivada' : 'Arquivar OF (prazos param de contar; o valor segue executado)'}" onclick="arquivarOF('${o.id}',${!o.arquivada})">${ic('archive', 16)}</button><button class="icon-btn plain del adm-only" title="Excluir" onclick="deleteOF('${o.id}')">${ic('trash', 16)}</button></td></tr>`;
       }).join('')}</tbody><tfoot><tr><td colspan="7">${list.length} ordem(ns) de fornecimento</td><td class="num">${fm(total)}</td><td></td></tr></tfoot></table></div>`
       : `<div class="empty"><b>Nenhuma ordem de fornecimento encontrada</b>${state.ordens.length ? 'Ajuste os filtros.' : 'Clique em “Nova ordem de fornecimento”.'}</div>`;
     $$('[data-st]').forEach(sel => sel.onchange = () => setOFStatus(sel.dataset.st, sel.value));
@@ -1156,7 +1229,8 @@ function renderConfig() {
           ${f('aAl', 'Alertar validade quantos dias antes', a.alertaDias, 'number', '', `min="0" placeholder="${ALERTA_PADRAO.ata} (padrão)"`)}
           ${f('aPct', 'Alertar quando saldo do item < (%)', a.alertaPct, 'number')}
         </div>
-        <button class="btn primary" id="aSave">${ic('save', 16)} Salvar dados da ata</button></div>
+        ${camposEditorHtml()}
+        <button class="btn primary" id="aSave" style="margin-top:16px">${ic('save', 16)} Salvar dados da ata</button></div>
       <div class="card s4"><div class="card-head"><div><h3>Exportar e importar</h3><p>Os dados ficam ${Store.mode === 'cloud' ? 'na nuvem, compartilhados com a equipe' : '<b>somente neste navegador</b>'}.</p></div></div>
         <div style="display:flex;flex-direction:column;gap:10px">
           <button class="btn" onclick="exportXlsx()">${ic('download', 16)} Baixar planilha Excel (.xlsx)</button>
@@ -1168,13 +1242,15 @@ function renderConfig() {
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" onclick="arquivarAta(state.ataId)">${ic('archive', 14)} Arquivar esta ata</button>${Store.isAdmin() ? `<button class="btn sm danger" onclick="excluirAta(state.ataId)">${ic('trash', 14)} Excluir</button>` : ''}</div>
       </div>
     </div>`;
+  const campos = JSON.parse(JSON.stringify(a.campos || []));
+  wireCamposEditor($('#view'), campos);
   $('#aSave').onclick = () => {
     const v = id => $('#' + id).value.trim();
     const pct = parseNum(v('aPct')), al = v('aAl');
     if (!v('aNum')) { toast('Informe o número da ARP.', 'bad'); return; }
     if (atasList(true).some(s => s.ataId !== state.ataId && norm(s.ata.numero) === norm(v('aNum')))) { toast(`Já existe a ARP ${v('aNum')}.`, 'bad'); return; }
     if (v('aIni') && v('aFim') && v('aFim') < v('aIni')) { toast('O fim da vigência é anterior ao início.', 'bad'); return; }
-    commit('Dados da ata atualizados', s => Object.assign(s.ata, { nome: v('aNome'), setores: lerSetores('aSet'), numero: v('aNum'), dataAssinatura: v('aAss'), processo: v('aProc'), pregao: v('aPreg'), objeto: v('aObj'), orgao: v('aOrg'), fornecedor: v('aForn'), cnpj: v('aCnpj'), endereco: v('aEnd'), representante: v('aRep'), telefone: v('aTel'), email: v('aMail'), prazoEntrega: v('aPrazo'), vigenciaInicio: v('aIni'), vigenciaFim: v('aFim'), alertaDias: al === '' ? '' : Math.max(0, Math.round(+al)), alertaPct: isNaN(pct) ? 20 : pct }));
+    commit('Dados da ata atualizados', s => Object.assign(s.ata, { nome: v('aNome'), setores: lerSetores('aSet'), numero: v('aNum'), dataAssinatura: v('aAss'), processo: v('aProc'), pregao: v('aPreg'), objeto: v('aObj'), orgao: v('aOrg'), fornecedor: v('aForn'), cnpj: v('aCnpj'), endereco: v('aEnd'), representante: v('aRep'), telefone: v('aTel'), email: v('aMail'), prazoEntrega: v('aPrazo'), vigenciaInicio: v('aIni'), vigenciaFim: v('aFim'), alertaDias: al === '' ? '' : Math.max(0, Math.round(+al)), alertaPct: isNaN(pct) ? 20 : pct, campos: normCampos(campos) }));
     toast('Dados da ata salvos.', 'good');
   };
 }
