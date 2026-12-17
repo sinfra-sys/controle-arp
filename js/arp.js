@@ -95,7 +95,7 @@ function setorFiltro(id, val) {
 }
 const passaSetor = (arr, f) => !f || (f === '-' ? !(arr || []).length : (arr || []).includes(f));
 
-const DEFAULT_ATA = { nome: '', setores: [], campos: [], numero: '', objeto: '', orgao: '', fornecedor: '', cnpj: '', endereco: '', representante: '', telefone: '', email: '', processo: '', pregao: '', dataAssinatura: '', prazoEntrega: '', vigenciaInicio: '', vigenciaFim: '', alertaPct: 20, alertaDias: 60, arquivada: false };
+const DEFAULT_ATA = { nome: '', setores: [], numero: '', objeto: '', orgao: '', fornecedor: '', cnpj: '', endereco: '', representante: '', telefone: '', email: '', processo: '', pregao: '', dataAssinatura: '', prazoEntrega: '', vigenciaInicio: '', vigenciaFim: '', alertaPct: 20, alertaDias: 60, arquivada: false };
 /** Título da ata: ARP + nome + número (ex.: ARP Persianas 08/2026). */
 const arpTitulo = a => 'ARP ' + (a && a.nome ? a.nome.trim() + ' ' : '') + (a ? a.numero : '');
 const STATUS = { emitida: 'Emitida', entregue: 'Entregue', paga: 'Paga / liquidada' };
@@ -124,8 +124,10 @@ function normalizeState(s) {
   s.ataId = s.ataId || uid();
   s.ata = { ...DEFAULT_ATA, ...(s.ata || {}) };
   if (!Array.isArray(s.ata.setores)) s.ata.setores = [];
-  s.ata.campos = normCampos(s.ata.campos);
-  s.itens = (s.itens || []).map(i => ({ id: +i.id, nome: i.nome || shortName(i.descricao) || ('Item ' + i.id), descricao: i.descricao || '', unidade: i.unidade || 'un', quantidade: r2(i.quantidade), preco: r2(i.preco) }));
+  s.itens = (s.itens || []).map(i => ({ id: +i.id, nome: i.nome || shortName(i.descricao) || ('Item ' + i.id), descricao: i.descricao || '', unidade: i.unidade || 'un', quantidade: r2(i.quantidade), preco: r2(i.preco), campos: normCampos(i.campos) }));
+  // versão anterior: campos eram da ata inteira → passam para cada item (mesmos ids, preserva as OFs)
+  if (s.ata.campos && s.ata.campos.length) { const cs = normCampos(s.ata.campos); s.itens.forEach(i => { if (!i.campos.length) i.campos = JSON.parse(JSON.stringify(cs)); }); }
+  delete s.ata.campos;
   s.empenhos = (s.empenhos || []).map(e => ({ id: e.id || uid(), numero: String(e.numero || ''), data: e.data || '', validade: e.validade || '', alertaDias: e.alertaDias ?? '', processo: e.processo || '', obs: e.obs || '', arquivada: !!e.arquivada, contrato: e.contrato || '', epContrato: e.epContrato || '', epNE: e.epNE || '', quantidades: cleanQ(e.quantidades) }));
   s.ordens = (s.ordens || []).map(o => ({ id: o.id || uid(), numero: String(o.numero || ''), empenhoId: o.empenhoId, data: o.data || '', prazo: o.prazo || '', validade: o.validade || '', alertaDias: o.alertaDias ?? '', status: STATUS[o.status] ? o.status : 'emitida', local: o.local || '', obs: o.obs || '', arquivada: !!o.arquivada, quantidades: cleanQ(o.quantidades), subitens: normSubitens(o.subitens), ...(o.sei ? { sei: o.sei } : {}) }));
   s.log = Array.isArray(s.log) ? s.log.slice(-500) : [];
@@ -565,15 +567,15 @@ function ofForm(editId, opts = {}) {
     onMount: m => {
       let tried = false, filt = null;
       const sel = $('#fEmp', m); sel.value = empId;
-      // subitens (1.1, 1.2…) com os campos definidos na ata; a quantidade do item é a soma deles
-      const campos = state.ata.campos || [];
+      // subitens (1.1, 1.2…) com os campos definidos no item; a quantidade do item é a soma deles
+      const cmp = id => itemOf(id)?.campos || [];
       const subs = JSON.parse(JSON.stringify(normSubitens(base?.subitens)));
       const itemOf = id => state.itens.find(i => i.id === +id);
-      const novoSub = (id, de) => ({ id: uid(), desc: de ? de.desc : '', v: de ? Object.fromEntries(campos.filter(c => c.tipo === 'lista' || c.tipo === 'texto').map(c => [c.id, de.v[c.id] ?? ''])) : {}, qtd: 1 });
+      const novoSub = (id, de) => ({ id: uid(), desc: de ? de.desc : '', v: de ? Object.fromEntries(cmp(id).filter(c => c.tipo === 'lista' || c.tipo === 'texto').map(c => [c.id, de.v[c.id] ?? ''])) : {}, qtd: 1 });
       const recalcSubs = () => {
         Object.keys(subs).forEach(id => {
           const it = itemOf(id), box = $(`[data-box="${id}"]`, m), inp = $(`.qin[data-id="${id}"]`, m); if (!it || !box) return;
-          let tot = 0, cus = 0;
+          let tot = 0, cus = 0; const campos = cmp(id);
           subs[id].forEach((s, i) => {
             const tr = $(`tr[data-si="${i}"]`, box); if (!tr) return;
             const st = subTotal(s, campos), c = r2(st * it.preco); tot += st; cus += c;
@@ -587,7 +589,7 @@ function ofForm(editId, opts = {}) {
       const drawBox = id => {
         const it = itemOf(id), row = $(`[data-subrow="${id}"]`, m); if (!it || !row) return;
         if (subs[id] && !subs[id].length) delete subs[id];
-        row.hidden = !subs[id]; $(`[data-box="${id}"]`, m).innerHTML = subs[id] ? subBoxHtml(it, subs[id], campos) : '';
+        row.hidden = !subs[id]; $(`[data-box="${id}"]`, m).innerHTML = subs[id] ? subBoxHtml(it, subs[id], it.campos || []) : '';
         if (!subs[id]) { const inp = $(`.qin[data-id="${id}"]`, m); if (inp) { inp.readOnly = false; inp.value = ''; } }
         recalcSubs();
       };
@@ -601,9 +603,9 @@ function ofForm(editId, opts = {}) {
           const init = prev[it.id] ?? fmtIn(base?.quantidades?.[it.id]);
           return `<tr data-id="${it.id}" data-s="${esc(searchKey(it))}" class="${has ? '' : 'disabled'}"><td><b>${it.id}. ${esc(it.nome)}</b><small>${esc(it.unidade)} · ${fm(it.preco)} / ${esc(it.unidade)}</small></td>
             <td class="num qe"></td><td class="num outras"></td><td class="num disp"></td>
-            <td class="num"><div class="qty-in"><input class="qin" data-id="${it.id}" inputmode="decimal" autocomplete="off" placeholder="${has ? '0,00' : 'não empenhado'}" value="${has ? init : (init || '')}" ${has || init ? '' : 'disabled'}><button type="button" class="mini" data-max="${it.id}" ${has ? '' : 'disabled'} title="Usar todo o saldo do empenho">máx</button><button type="button" class="mini" data-subadd="${it.id}" ${has ? '' : 'disabled'} title="Dividir em subitens (anotação/local e campos da ata, ex.: cor e medidas)">+ sub</button></div><div class="row-err"></div></td>
+            <td class="num"><div class="qty-in"><input class="qin" data-id="${it.id}" inputmode="decimal" autocomplete="off" placeholder="${has ? '0,00' : 'não empenhado'}" value="${has ? init : (init || '')}" ${has || init ? '' : 'disabled'}><button type="button" class="mini" data-max="${it.id}" ${has ? '' : 'disabled'} title="Usar todo o saldo do empenho">máx</button><button type="button" class="mini" data-subadd="${it.id}" ${has ? '' : 'disabled'} title="Dividir em subitens (anotação/local e campos do item, ex.: cor e medidas)">+ sub</button></div><div class="row-err"></div></td>
             <td class="num val"></td></tr>
-            <tr class="sub-row" data-subrow="${it.id}" ${subs[it.id] ? '' : 'hidden'}><td colspan="6"><div class="sub-box" data-box="${it.id}">${subs[it.id] ? subBoxHtml(it, subs[it.id], campos) : ''}</div></td></tr>`;
+            <tr class="sub-row" data-subrow="${it.id}" ${subs[it.id] ? '' : 'hidden'}><td colspan="6"><div class="sub-box" data-box="${it.id}">${subs[it.id] ? subBoxHtml(it, subs[it.id], it.campos || []) : ''}</div></td></tr>`;
         }).join('');
         $$('[data-max]', m).forEach(b => b.onclick = () => {
           const id = b.dataset.max, inp = $(`.qin[data-id="${id}"]`, m);
@@ -690,7 +692,9 @@ function ofForm(editId, opts = {}) {
 function itemForm(id) {
   const it = id ? itemById(id) : null;
   const ci = it ? calc().itens.find(x => x.it.id === it.id) : null;
+  const campos = JSON.parse(JSON.stringify(it?.campos || []));
   openModal({
+    wide: true,
     title: it ? `Editar item ${it.id}` : 'Adicionar item à ata',
     sub: it ? `Empenhado até agora: ${fq(ci.emp)} ${esc(it.unidade)}` : 'Normalmente os itens só mudam por aditivo/apostilamento.',
     body: `<div class="form-grid two">
@@ -700,7 +704,7 @@ function itemForm(id) {
       <label class="field"><span>Quantidade registrada *</span><input id="iQt" inputmode="decimal" value="${fmtIn(it?.quantidade)}"></label>
       <label class="field"><span>Preço unitário (R$) *</span><input id="iPr" inputmode="decimal" value="${fmtIn(it?.preco)}"></label>
       <div class="field"><span>Valor total</span><div id="iTot" style="padding:10px 0;font-weight:700"></div></div>
-    </div><ul class="err-list" id="iErr"></ul>`,
+    </div><ul class="err-list" id="iErr"></ul>${camposEditorHtml(it)}`,
     foot: `<button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="iSave">Salvar item</button>`,
     onMount: m => {
       const upd = () => {
@@ -716,9 +720,10 @@ function itemForm(id) {
         return { errs, qt: r2(qt), pr: r2(pr) };
       };
       m.addEventListener('input', upd); upd();
+      wireCamposEditor(m, campos, it);
       $('#iSave', m).onclick = () => {
         const { errs, qt, pr } = upd(); if (errs.length) return;
-        const rec = { nome: $('#iNome', m).value.trim(), descricao: $('#iDesc', m).value.trim(), unidade: $('#iUn', m).value.trim(), quantidade: qt, preco: pr };
+        const rec = { nome: $('#iNome', m).value.trim(), descricao: $('#iDesc', m).value.trim(), unidade: $('#iUn', m).value.trim(), quantidade: qt, preco: pr, campos: normCampos(campos) };
         if (it) commit(`Item ${it.id} alterado`, s => Object.assign(s.itens.find(x => x.id === it.id), rec));
         else commit(`Item "${rec.nome}" adicionado à ata`, s => s.itens.push({ id: Math.max(0, ...s.itens.map(x => x.id)) + 1, ...rec }));
         closeModal(); toast('Item salvo.', 'good');
@@ -1229,8 +1234,7 @@ function renderConfig() {
           ${f('aAl', 'Alertar validade quantos dias antes', a.alertaDias, 'number', '', `min="0" placeholder="${ALERTA_PADRAO.ata} (padrão)"`)}
           ${f('aPct', 'Alertar quando saldo do item < (%)', a.alertaPct, 'number')}
         </div>
-        ${camposEditorHtml()}
-        <button class="btn primary" id="aSave" style="margin-top:16px">${ic('save', 16)} Salvar dados da ata</button></div>
+        <button class="btn primary" id="aSave">${ic('save', 16)} Salvar dados da ata</button></div>
       <div class="card s4"><div class="card-head"><div><h3>Exportar e importar</h3><p>Os dados ficam ${Store.mode === 'cloud' ? 'na nuvem, compartilhados com a equipe' : '<b>somente neste navegador</b>'}.</p></div></div>
         <div style="display:flex;flex-direction:column;gap:10px">
           <button class="btn" onclick="exportXlsx()">${ic('download', 16)} Baixar planilha Excel (.xlsx)</button>
@@ -1242,15 +1246,13 @@ function renderConfig() {
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" onclick="arquivarAta(state.ataId)">${ic('archive', 14)} Arquivar esta ata</button>${Store.isAdmin() ? `<button class="btn sm danger" onclick="excluirAta(state.ataId)">${ic('trash', 14)} Excluir</button>` : ''}</div>
       </div>
     </div>`;
-  const campos = JSON.parse(JSON.stringify(a.campos || []));
-  wireCamposEditor($('#view'), campos);
   $('#aSave').onclick = () => {
     const v = id => $('#' + id).value.trim();
     const pct = parseNum(v('aPct')), al = v('aAl');
     if (!v('aNum')) { toast('Informe o número da ARP.', 'bad'); return; }
     if (atasList(true).some(s => s.ataId !== state.ataId && norm(s.ata.numero) === norm(v('aNum')))) { toast(`Já existe a ARP ${v('aNum')}.`, 'bad'); return; }
     if (v('aIni') && v('aFim') && v('aFim') < v('aIni')) { toast('O fim da vigência é anterior ao início.', 'bad'); return; }
-    commit('Dados da ata atualizados', s => Object.assign(s.ata, { nome: v('aNome'), setores: lerSetores('aSet'), numero: v('aNum'), dataAssinatura: v('aAss'), processo: v('aProc'), pregao: v('aPreg'), objeto: v('aObj'), orgao: v('aOrg'), fornecedor: v('aForn'), cnpj: v('aCnpj'), endereco: v('aEnd'), representante: v('aRep'), telefone: v('aTel'), email: v('aMail'), prazoEntrega: v('aPrazo'), vigenciaInicio: v('aIni'), vigenciaFim: v('aFim'), alertaDias: al === '' ? '' : Math.max(0, Math.round(+al)), alertaPct: isNaN(pct) ? 20 : pct, campos: normCampos(campos) }));
+    commit('Dados da ata atualizados', s => Object.assign(s.ata, { nome: v('aNome'), setores: lerSetores('aSet'), numero: v('aNum'), dataAssinatura: v('aAss'), processo: v('aProc'), pregao: v('aPreg'), objeto: v('aObj'), orgao: v('aOrg'), fornecedor: v('aForn'), cnpj: v('aCnpj'), endereco: v('aEnd'), representante: v('aRep'), telefone: v('aTel'), email: v('aMail'), prazoEntrega: v('aPrazo'), vigenciaInicio: v('aIni'), vigenciaFim: v('aFim'), alertaDias: al === '' ? '' : Math.max(0, Math.round(+al)), alertaPct: isNaN(pct) ? 20 : pct }));
     toast('Dados da ata salvos.', 'good');
   };
 }

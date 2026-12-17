@@ -31,7 +31,7 @@ function navHtml(r) {
   const qn = norm2(ui.ataSearch.trim());
   const filt = atasList().filter(s => !qn || norm2(`${arpTitulo(s.ata)} ${s.ata.objeto} ${s.ata.fornecedor} ${(s.ata.setores || []).join(' ')}`).includes(qn));
   h += `<div class="nav-atas">${ataGrupos(filt).map(([g, ss]) => `<details ${qn || ss.some(s => state && s.ataId === state.ataId) || r === 'atas' ? 'open' : ''}><summary>${esc(g)} <span class="badge">${ss.length}</span></summary>
-    ${ss.map(s => `<a href="#painel" class="nav-ata ${state && s.ataId === state.ataId ? 'cur' : ''}" onclick="event.preventDefault();openAta('${s.ataId}')" title="${esc(s.ata.objeto || '')}">${esc(arpTitulo(s.ata))}</a>`).join('')}</details>`).join('') || (qn ? '<div class="muted" style="font-size:12px;padding:4px 12px">Nenhuma ata.</div>' : '')}</div>`;
+    ${ss.map(s => `<a href="#painel" class="nav-ata ${state && s.ataId === state.ataId ? 'cur' : ''}" onclick="event.preventDefault();openAta('${s.ataId}')" title="${esc(arpTitulo(s.ata) + (s.ata.objeto ? ' — ' + s.ata.objeto : ''))}">${esc(['ARP', s.ata.numero, (s.ata.nome || '').trim()].filter(Boolean).join(' '))}</a>`).join('')}</details>`).join('') || (qn ? '<div class="muted" style="font-size:12px;padding:4px 12px">Nenhuma ata.</div>' : '')}</div>`;
   if (state) {
     h += `<div class="nav-sub"><div class="nav-lbl" style="padding-top:6px">${esc(arpTitulo(state.ata))} <a href="#atas" title="Trocar de ata" style="float:right;text-transform:none;letter-spacing:0">trocar</a></div>`;
     h += ['painel', 'itens', 'empenhos', 'ordens', 'historico', 'config'].map(k => link(k, k === 'empenhos' ? state.empenhos.length : k === 'ordens' ? state.ordens.length : k === 'itens' ? state.itens.length : null)).join('') + '</div>';

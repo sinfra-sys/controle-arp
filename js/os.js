@@ -2,10 +2,10 @@
 /* =====================================================================
    Ordem de fornecimento detalhada
    ---------------------------------------------------------------------
-   • Campos da ata: cada contratação define as especificações que a OF
-     pede (ex.: persianas → Cor, Altura, Largura, Área). Tipos:
+   • Campos do item: cada item da ata define as especificações que a OF
+     pede (ex.: persiana → Cor, Altura, Largura, Área; bandô → Cor, Largura). Tipos:
        - Texto livre ........ preenchido à vontade na OF
-       - Lista de opções .... escolhe entre as opções definidas na ata
+       - Lista de opções .... escolhe entre as opções definidas no item
        - Número ............. com unidade; pode "multiplicar a quantidade"
                               (Altura × Largura × Qtd = m² do subitem)
        - Cálculo (produto) .. só exibe o produto de campos numéricos
@@ -65,14 +65,15 @@ const MODELOS_CAMPOS = {
     { id: l, nome: 'Largura', tipo: 'numero', unidade: 'm', multiplica: true },
     { id: uid(), nome: 'Área', tipo: 'produto', unidade: 'm²', fatores: [a, l] }]; },
 };
-function camposEditorHtml() {
-  return `<div class="section-title" style="display:flex;justify-content:space-between;align-items:center">Campos da ordem de fornecimento
-      <span style="display:flex;gap:6px;text-transform:none;letter-spacing:0"><button type="button" class="btn sm ghost" id="cpModelo" title="Cor (lista), Altura e Largura (m, multiplicam), Área (m²)">Usar modelo: persianas</button><button type="button" class="btn sm" id="cpAdd">${ic('plus', 14)} Campo</button></span></div>
-    <p class="muted" style="font-size:12.5px;margin:-4px 0 10px;line-height:1.55">Especificações pedidas em cada subitem da OF (ex.: cor, altura, largura). Números marcados com <b>multiplica a quantidade</b> formam o total do subitem — ex.: Altura × Largura × Qtd = m². Os campos aparecem como colunas na OF exportada para o SEI.</p>
+function camposEditorHtml(it) {
+  const outros = state.itens.filter(x => (!it || x.id !== it.id) && x.campos && x.campos.length);
+  return `<div class="section-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">Campos deste item na ordem de fornecimento
+      <span style="display:flex;gap:6px;text-transform:none;letter-spacing:0;flex-wrap:wrap">${outros.length ? `<select id="cpCopy" class="btn sm ghost" style="max-width:220px"><option value="">Copiar campos do item…</option>${outros.map(x => `<option value="${x.id}">${x.id}. ${esc(x.nome)}</option>`).join('')}</select>` : ''}<button type="button" class="btn sm ghost" id="cpModelo" title="Cor (lista), Altura e Largura (m, multiplicam), Área (m²)">Usar modelo: persianas</button><button type="button" class="btn sm" id="cpAdd">${ic('plus', 14)} Campo</button></span></div>
+    <p class="muted" style="font-size:12.5px;margin:-4px 0 10px;line-height:1.55">Especificações pedidas em cada subitem deste item na OF (ex.: cor, altura, largura). Listas de opções valem só para este item. Números marcados com <b>multiplica a quantidade</b> formam o total do subitem — ex.: Altura × Largura × Qtd = m². Os campos aparecem como colunas na OF exportada para o SEI.</p>
     <div id="cpEd"></div>`;
 }
 /** Liga o editor; "campos" é alterado no lugar. */
-function wireCamposEditor(root, campos) {
+function wireCamposEditor(root, campos, it) {
   const box = $('#cpEd', root);
   const draw = () => {
     const nums = campos.filter(c => c.tipo === 'numero');
@@ -105,6 +106,8 @@ function wireCamposEditor(root, campos) {
     if (b.dataset.up != null) { const i = +b.dataset.up; [campos[i - 1], campos[i]] = [campos[i], campos[i - 1]]; draw(); }
   });
   $('#cpAdd', root).onclick = () => { campos.push({ id: uid(), nome: '', tipo: 'texto', opcoes: [], unidade: '', multiplica: false, fatores: [] }); draw(); $$('.cp-in[data-k="nome"]', box).pop()?.focus(); };
+  const cp = $('#cpCopy', root);
+  if (cp) cp.onchange = () => { const src = state.itens.find(x => x.id === +cp.value); cp.value = ''; if (!src) return; if (campos.length && !confirm(`Substituir os campos atuais pelos do item ${src.id}?`)) return; campos.splice(0, campos.length, ...JSON.parse(JSON.stringify(src.campos)).map(c => ({ ...c }))); draw(); };
   $('#cpModelo', root).onclick = () => { if (campos.length && !confirm('Substituir os campos atuais pelo modelo de persianas?')) return; campos.splice(0, campos.length, ...normCampos(MODELOS_CAMPOS.persianas())); draw(); };
   draw();
 }
@@ -128,8 +131,8 @@ function subBoxHtml(it, lista, campos) {
 /* ---------------- Exportação para o SEI ---------------- */
 /** Linhas (itens e subitens) da OF, prontas para a tabela. */
 function ofLinhas(o) {
-  const campos = state.ata.campos || [];
   return state.itens.filter(it => q(o.quantidades[it.id]) > 0).map(it => {
+    const campos = it.campos || [];
     const subs = (o.subitens && o.subitens[it.id]) || [];
     const linhas = subs.map((s, i) => { const tot = subTotal(s, campos); return { n: `${it.id}.${i + 1}`, s, tot, custo: r2(tot * it.preco) }; });
     const total = q(o.quantidades[it.id]);
@@ -137,7 +140,11 @@ function ofLinhas(o) {
   });
 }
 function seiHtml(o, cfg) {
-  const a = state.ata, e = empById(o.empenhoId), campos = a.campos || [], L = ofLinhas(o);
+  const a = state.ata, e = empById(o.empenhoId), L = ofLinhas(o);
+  // colunas = união (por nome) dos campos dos itens presentes na OF, na ordem em que aparecem
+  const campos = [], visto = new Set();
+  L.forEach(x => (x.it.campos || []).forEach(c => { const k = norm2(c.nome); if (!visto.has(k)) { visto.add(k); campos.push(c); } }));
+  const campoDoItem = (it, col) => (it.campos || []).find(c => norm2(c.nome) === norm2(col.nome));
   const B = 'border:1px solid #000000;padding:3px 5px;vertical-align:middle;';
   const P = (t, cls = 'Tabela_Texto_Centralizado', st = 'text-align:center;') => `<p class="${cls}" style="margin:0;${st}">${t}</p>`;
   const td = (t, { cs = 1, b = false, left = false, w = '' } = {}) => `<td${cs > 1 ? ` colspan="${cs}"` : ''} style="${B}${w ? 'width:' + w + ';' : ''}">${P(b ? `<strong>${t}</strong>` : t, left ? 'Tabela_Texto_Alinhado_Esquerda' : 'Tabela_Texto_Centralizado', left ? 'text-align:left;' : 'text-align:center;')}</td>`;
@@ -159,7 +166,7 @@ function seiHtml(o, cfg) {
     const desc = `<strong>${esc(x.it.descricao || x.it.nome)}</strong>`;
     if (x.linhas.length) {
       h += `<tr>${td(String(x.it.id), { b: true })}<td colspan="${2 + campos.length}" style="${B}">${P(desc)}</td>${td(un(x.total, x.it.unidade), { b: true })}${td(rs(x.custo), { b: true })}</tr>`;
-      x.linhas.forEach(l => { h += `<tr>${td(l.n)}${td(esc(l.s.desc))}${campos.map(c => td(esc(campoTexto(c, l.s, campos)))).join('')}${td(n2(l.s.qtd))}${td(un(l.tot, x.it.unidade))}${td(rs(l.custo))}</tr>`; });
+      x.linhas.forEach(l => { h += `<tr>${td(l.n)}${td(esc(l.s.desc))}${campos.map(col => { const c = campoDoItem(x.it, col); const v = c ? campoTexto(c, l.s, x.it.campos) : ''; return td(esc(v || (c ? '' : '-'))); }).join('')}${td(n2(l.s.qtd))}${td(un(l.tot, x.it.unidade))}${td(rs(l.custo))}</tr>`; });
     } else {
       h += `<tr>${td(String(x.it.id), { b: true })}<td colspan="${1 + campos.length}" style="${B}">${P(desc)}</td>${td(n2(x.total))}${td(un(x.total, x.it.unidade), { b: true })}${td(rs(x.custo), { b: true })}</tr>`;
     }
