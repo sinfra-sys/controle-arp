@@ -2,14 +2,16 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Painel SUBINF/TJRR</title>
 <meta name="description" content="Controle de Atas de Registro de Preços, notas de empenho, ordens de fornecimento e demandas do setor.">
 <meta name="theme-color" content="#257de0">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/app.css?v=10">
+<link rel="stylesheet" href="css/app.css?v=11">
 </head>
 <body>
 <div class="app">
@@ -21,7 +23,14 @@
       <button id="btnInstall" class="btn sm hidden" style="margin-top:10px;width:100%;justify-content:center">Instalar aplicativo</button>
     </div>
   </aside>
+  <div class="scrim" id="scrim"></div>
   <main>
+    <!-- barra superior do celular -->
+    <header class="mbar">
+      <button class="icon-btn plain" id="btnMenu" aria-label="Abrir menu"></button>
+      <a class="mbar-brand" href="#home"><img src="icons/icon-192.png" alt=""><span id="mbarTitle">Painel SUBINF</span></a>
+      <span id="mSync" class="m-sync"></span>
+    </header>
     <header class="topbar">
       <div><h1 id="pageTitle">Início</h1><div class="sub" id="pageSub"></div></div>
       <div class="top-actions">
@@ -31,8 +40,11 @@
         <button id="btnExport" class="btn" title="Baixar a planilha desta ata"></button>
       </div>
     </header>
+    <nav class="ata-tabs" id="ataTabs"></nav>
     <section id="view"></section>
   </main>
+  <!-- barra inferior do celular -->
+  <nav class="tabbar" id="tabbar"></nav>
 </div>
 <div id="gate" class="gate"><div class="gate-box"><div class="spinner"></div></div></div>
 <div id="modalRoot"></div>
@@ -45,13 +57,13 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="firebase-config.js?v=10"></script>
-<script src="js/store.js?v=10"></script>
-<script src="js/arp.js?v=10"></script>
-<script src="js/pdf.js?v=10"></script><script src="js/os.js?v=10"></script><script src="js/servicos.js?v=10"></script>
-<script src="js/demandas.js?v=10"></script>
-<script src="js/gmail.js?v=10"></script>
-<script src="js/home.js?v=10"></script>
-<script src="js/app.js?v=10"></script>
+<script src="firebase-config.js?v=11"></script>
+<script src="js/store.js?v=11"></script>
+<script src="js/arp.js?v=11"></script>
+<script src="js/pdf.js?v=11"></script><script src="js/os.js?v=11"></script><script src="js/servicos.js?v=11"></script>
+<script src="js/demandas.js?v=11"></script>
+<script src="js/gmail.js?v=11"></script>
+<script src="js/home.js?v=11"></script>
+<script src="js/app.js?v=11"></script>
 </body>
 </html>
