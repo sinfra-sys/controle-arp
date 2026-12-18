@@ -571,3 +571,31 @@ tr.cat-g td{background:var(--surface-2);font-weight:700;font-size:12px;text-tran
   .chk-add{flex-wrap:wrap}.chk-add input[data-novo]{flex:1 1 100%;font-size:16px}.chk-add input[type=date]{flex:1;font-size:16px}
   .chk-gnome{font-size:16px}
 }
+/* ===== v13: arrastar e soltar + modelos de checklist ===== */
+.grip{display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:30px;border-radius:7px;color:var(--ink-3);cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
+.grip:hover{background:var(--line);color:var(--ink-2)}
+.grip svg circle{fill:currentColor}
+.chk-row{gap:4px;padding-left:2px}
+.chk-list{min-height:34px;border-radius:10px}
+.chk-vazio{font-size:13px;padding:8px 6px}
+.chk-acoes{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.chk-dica{font-size:12px;display:inline-flex;align-items:center;gap:4px;margin-left:auto}
+.chk-dica svg circle{fill:currentColor}
+.chk-add input[data-mnovo]{flex:1;min-width:0}
+.mod-dias{display:inline-flex;align-items:center;gap:2px;color:var(--ink-3);font-size:12.5px;flex:none}
+.mod-dias input{width:64px;border:1px solid var(--line-2);border-radius:9px;padding:5px 6px;font-size:12.5px;background:#fff}
+.dem-card{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:grab}
+.kcol{transition:background .15s,box-shadow .15s}
+.kcol.drop-on{background:#dbe7f7;box-shadow:inset 0 0 0 2px var(--primary)}
+.drag-src{opacity:.35}
+.drag-ghost{position:fixed;z-index:9999;pointer-events:none;margin:0;box-shadow:0 16px 40px rgba(16,24,40,.28)!important;border-radius:12px;opacity:.95;transition:none;cursor:grabbing;background:var(--surface)}
+body.dragging,body.dragging *{cursor:grabbing!important;-webkit-user-select:none!important;user-select:none!important}
+@media (max-width:900px){
+  .grip{width:30px;height:36px}
+  .chk-dica{display:none}
+  .chk-row .chk{flex:1 1 calc(100% - 40px);min-width:0}.chk-row .chk-dt{flex:1 1 calc(100% - 90px);margin-left:34px}
+  .chk-row .chk-txt{min-width:0}
+  .chk-acoes .btn,.chk-acoes select{flex:1}
+  .mod-dias input{font-size:16px}
+  .chk-add input[data-mnovo]{font-size:16px}
+}
