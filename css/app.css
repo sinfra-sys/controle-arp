@@ -622,3 +622,6 @@ body.dragging,body.dragging *{cursor:grabbing!important;-webkit-user-select:none
 .tv-of{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:19px}
 .tv-of .chip{font-size:16px;padding:4px 12px}
 .tv-col .alerts{gap:12px}
+/* v15: cronograma rolável */
+.gantt:not(.compact) .g-track{cursor:grab}.gantt.panning,.gantt.panning *{cursor:grabbing!important;user-select:none}
+.tv .gantt{overflow-x:hidden}
