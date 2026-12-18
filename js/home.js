@@ -19,7 +19,8 @@ function resumoAtas() {
 const ICO_AL = { inconsistencia: 'alert', arp: 'atas', ne: 'empenhos', of: 'ordens', atraso: 'ordens', demanda: 'demandas' };
 function alertaItem(u, tv = false) {
   const go = u.tipo === 'demanda' ? `demandaForm('${u.id}')` : `openAta('${u.ataId}','${u.tipo === 'ne' ? 'empenhos' : u.tipo === 'of' || u.tipo === 'atraso' ? 'ordens' : 'painel'}')`;
-  return `<div class="alert bad" ${tv ? '' : `style="cursor:pointer" onclick="${go}"`}>${ic(ICO_AL[u.tipo] || 'alert', tv ? 26 : 18)}<div style="flex:1"><b>${esc(u.titulo)}</b>${esc(u.det || '')}</div>${u.dias != null ? `<span class="days">${daysLabel(u.dias)}</span>` : ''}</div>`;
+  // vencido/inconsistente = vermelho; ainda dentro do prazo = amarelo
+  return `<div class="alert ${u.dias != null && u.dias >= 0 && u.tipo !== 'inconsistencia' && u.tipo !== 'atraso' ? 'soon' : 'bad'}" ${tv ? '' : `style="cursor:pointer" onclick="${go}"`}>${ic(ICO_AL[u.tipo] || 'alert', tv ? 26 : 18)}<div style="flex:1"><b>${esc(u.titulo)}</b>${esc(u.det || '')}</div>${u.dias != null ? `<span class="days">${daysLabel(u.dias)}</span>` : ''}</div>`;
 }
 function barrasAtas(lin) {
   return lin.length ? lin.map(({ s, c }) => {
