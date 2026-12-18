@@ -914,7 +914,7 @@ function novaAtaForm(pre = null) {
 function renderAtas() {
   const lista = atasList();
   const nArq = Object.values(atasMap()).filter(s => s.ata.arquivada).length;
-  const acts = `<button class="btn primary" onclick="novaAtaForm()">${ic('plus', 16)} Nova ata</button><button class="btn" onclick="importarPdf('arp')">${ic('pdf', 16)} Cadastrar ARP pelo PDF</button><button class="btn" onclick="pickFile('.xlsx,.json')">${ic('open', 16)} Importar planilha/backup</button>`;
+  const acts = `<button class="btn primary" onclick="novaAtaForm()">${ic('plus', 16)} Nova ata</button><button class="btn" onclick="novaAtaServicosForm()" title="Ata com tabela de serviços (ex.: engenharia): cada OS compõe serviços da tabela">${ic('plus', 16)} Nova ata de serviços</button><button class="btn" onclick="importarPdf('arp')">${ic('pdf', 16)} Cadastrar ARP pelo PDF</button><button class="btn" onclick="pickFile('.xlsx,.json')">${ic('open', 16)} Importar planilha/backup</button>`;
   if (!lista.length && !nArq) {
     $('#view').innerHTML = `<div class="card empty" style="padding:64px 32px"><div class="logo img" style="margin:0 auto 16px;width:60px;height:60px"><img src="icons/icon-192.png" alt="TJRR"></div>
       <b style="font-size:20px">Nenhuma ata cadastrada ainda</b>
@@ -931,9 +931,9 @@ function renderAtas() {
     return `<div class="card emp-card" style="${cur ? 'outline:2px solid var(--primary);outline-offset:-2px' : ''}${a.arquivada ? ';opacity:.65' : ''}">
       <div class="hd"><div><h3>${esc(arpTitulo(a))}</h3><small>${esc(a.objeto || 'Objeto não informado')}${a.fornecedor ? ' · ' + esc(a.fornecedor) : ''}</small></div>
         <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">${a.arquivada ? '<span class="chip">Arquivada</span>' : ''}${cur ? `<span class="chip info">${ic('check', 12)} Aberta</span>` : ''}${vi ? `<span class="chip ${vi.cls}">${ic('cal', 12)} ${vi.txt}</span>` : '<span class="chip warn">sem validade</span>'}</div></div>
-      <div class="vals"><div><small>Valor registrado</small><b>${fm(T.vc)}</b></div><div><small>Empenhado</small><b>${fm(T.ve)}</b></div><div><small>Saldo livre</small><b>${fm(T.vl)}</b></div></div>
+      <div class="vals"><div><small>${isServ(s) ? 'Valor global' : 'Valor registrado'}</small><b>${fm(T.vc)}</b></div><div><small>${isServ(s) ? 'Autorizado em OS' : 'Empenhado'}</small><b>${fm(T.ve)}</b></div><div><small>${isServ(s) ? 'Saldo p/ contratação' : 'Saldo livre'}</small><b>${fm(T.vl)}</b></div></div>
       <div class="progress" data-tip="${esc(`${fp(pct)} da ata empenhado`)}"><i style="width:${Math.min(100, pct * 100)}%;background:var(--c-emp)"></i></div>
-      <div class="meta" style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink-2);margin-top:8px"><span>${s.itens.length} itens · ${s.empenhos.length} NE · ${s.ordens.length} OF</span><span>${fp(pct)} empenhado</span></div>
+      <div class="meta" style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink-2);margin-top:8px"><span>${isServ(s) ? `Serviços por composição · ${s.servicos.length} OS` : `${s.itens.length} itens · ${s.empenhos.length} NE · ${s.ordens.length} OF`}</span><span>${fp(pct)} ${isServ(s) ? 'autorizado' : 'empenhado'}</span></div>
       <div class="of-chips">${alertas ? `<span class="chip bad">${ic('alert', 12)} ${alertas} alerta(s) urgente(s)</span>` : '<span class="chip good">' + ic('check', 12) + ' sem alertas urgentes</span>'}${s.updatedBy ? `<span class="chip" title="Última alteração">${ic('historico', 12)} ${esc(Store.nomeDe(s.updatedBy))} · ${new Date(s.updatedAt).toLocaleDateString('pt-BR')}</span>` : ''}</div>
       <div class="acts"><button class="btn sm primary" onclick="openAta('${id}')">${ic('open', 14)} ${cur ? 'Ir para o painel' : 'Abrir'}</button>
         ${a.arquivada ? `<button class="btn sm" onclick="arquivarAta('${id}',false)">Desarquivar</button>${Store.isAdmin() ? `<button class="btn sm danger" onclick="excluirAta('${id}')">${ic('trash', 14)} Excluir</button>` : ''}` : `<button class="btn sm ghost" style="margin-left:auto" onclick="arquivarAta('${id}')">${ic('archive', 14)} Arquivar</button>`}</div>

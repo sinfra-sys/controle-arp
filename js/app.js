@@ -20,23 +20,35 @@ const route = () => { const h = location.hash.slice(1); return ROUTES[h] ? h : '
 window.addEventListener('hashchange', () => { render(); if (route() !== 'tv') window.scrollTo(0, 0); });
 
 function navHtml(r) {
-  const link = (k, badge) => { const v = ROUTES[k]; return `<a href="#${k}" class="${k === r ? 'active' : ''}">${ic(v.i)}${v.nav || v.t}${badge != null ? `<span class="badge ${badge && typeof badge === 'string' ? 'bad' : ''}">${badge}</span>` : ''}</a>`; };
+  const link = (k, badge, rot) => { const v = ROUTES[k]; return `<a href="#${k}" class="${k === r || (k === 'empenhos' && r === 'ordens' && rot) ? 'active' : ''}">${ic(v.i)}${rot || v.nav || v.t}${badge != null ? `<span class="badge ${badge && typeof badge === 'string' ? 'bad' : ''}">${badge}</span>` : ''}</a>`; };
   const lbl = t => `<div class="nav-lbl">${t}</div>`;
   const al = Store.ready ? todosAlertas() : [];
   const alA = al.filter(u => u.tipo !== 'demanda').length, alD = al.length - alA;
   let h = link('home', al.length ? String(al.length) : null);
-  h += lbl('Atas de Registro de Preços') + link('atas', alA ? String(alA) : atasList().length);
-  // busca logo abaixo de "Atas" + atas agrupadas por setor
+  h += lbl('Atas de Registro de Preços');
+  // árvore: setor → ata → páginas da ata aberta (logo abaixo do nome dela)
+  h += `<a href="#atas" class="${r === 'atas' ? 'active' : ''}">${ic('atas')}Todas as atas<span class="badge ${alA ? 'bad' : ''}">${alA || atasList().length}</span></a>`;
   h += `<label class="nav-search">${ic('search', 14)}<input id="navAtaSearch" placeholder="Pesquisar ata…" value="${esc(ui.ataSearch)}"></label>`;
   const qn = norm2(ui.ataSearch.trim());
   const filt = atasList().filter(s => !qn || norm2(`${arpTitulo(s.ata)} ${s.ata.objeto} ${s.ata.fornecedor} ${(s.ata.setores || []).join(' ')}`).includes(qn));
-  h += `<div class="nav-atas">${ataGrupos(filt).map(([g, ss]) => `<details ${qn || ss.some(s => state && s.ataId === state.ataId) || r === 'atas' ? 'open' : ''}><summary>${esc(g)} <span class="badge">${ss.length}</span></summary>
-    ${ss.map(s => `<a href="#painel" class="nav-ata ${state && s.ataId === state.ataId ? 'cur' : ''}" onclick="event.preventDefault();openAta('${s.ataId}')" title="${esc(arpTitulo(s.ata) + (s.ata.objeto ? ' — ' + s.ata.objeto : ''))}">${esc(['ARP', s.ata.numero, (s.ata.nome || '').trim()].filter(Boolean).join(' '))}</a>`).join('')}</details>`).join('') || (qn ? '<div class="muted" style="font-size:12px;padding:4px 12px">Nenhuma ata.</div>' : '')}</div>`;
-  if (state) {
-    h += `<div class="nav-sub"><div class="nav-lbl" style="padding-top:6px">${esc(arpTitulo(state.ata))} <a href="#atas" title="Trocar de ata" style="float:right;text-transform:none;letter-spacing:0">trocar</a></div>`;
-    h += ['painel', 'itens', 'empenhos', 'ordens', 'historico', 'config'].map(k => link(k, k === 'empenhos' ? state.empenhos.length : k === 'ordens' ? state.ordens.length : k === 'itens' ? state.itens.length : null)).join('') + '</div>';
-  }
-  // Demandas: Quadro, Lista e Gráfico de Gantt
+  const alPorAta = {}; al.forEach(u => { if (u.ataId) alPorAta[u.ataId] = (alPorAta[u.ataId] || 0) + 1; });
+  let aberta = false;
+  const ataHtml = s => {
+    const cur = state && s.ataId === state.ataId, nA = alPorAta[s.ataId];
+    let x = `<a href="#painel" class="nav-ata ${cur ? 'cur' : ''}" onclick="event.preventDefault();openAta('${s.ataId}')" title="${esc(arpTitulo(s.ata) + (s.ata.objeto ? ' — ' + s.ata.objeto : ''))}"><span class="nav-car">${cur ? '▾' : '▸'}</span><span class="nav-nome">${esc(['ARP', s.ata.numero, (s.ata.nome || '').trim()].filter(Boolean).join(' '))}</span>${nA ? `<span class="badge bad">${nA}</span>` : ''}</a>`;
+    if (cur && !aberta) {
+      aberta = true;
+      const sv = isServ();
+      const pags = sv ? ['painel', 'itens', 'empenhos', 'historico', 'config'] : ['painel', 'itens', 'empenhos', 'ordens', 'historico', 'config'];
+      const rot = { itens: sv ? 'Tabela de serviços' : 'Itens', empenhos: sv ? 'Ordens de serviço' : 'Notas de empenho', ordens: 'Ordens de fornecimento' };
+      const bdg = { itens: sv ? state.ata.catalogo?.n : state.itens.length, empenhos: sv ? state.servicos.length : state.empenhos.length, ordens: state.ordens.length };
+      x += `<div class="nav-sub">${pags.map(k => link(k, bdg[k] ?? null, rot[k] || null)).join('')}</div>`;
+    }
+    return x;
+  };
+  const grupos = ataGrupos(filt);
+  const soSemSetor = grupos.length === 1 && grupos[0][0] === SEM_SETOR;
+  h += `<div class="nav-atas">${soSemSetor ? grupos[0][1].map(ataHtml).join('') : grupos.map(([g, ss]) => `<details ${qn || ss.some(s => state && s.ataId === state.ataId) || r === 'atas' ? 'open' : ''}><summary>${esc(g)} <span class="badge">${ss.length}</span></summary>${ss.map(ataHtml).join('')}</details>`).join('')}${!filt.length ? `<div class="muted" style="font-size:12px;padding:4px 12px">${qn ? 'Nenhuma ata encontrada.' : 'Nenhuma ata cadastrada.'}</div>` : ''}</div>`;  // Demandas: Quadro, Lista e Gráfico de Gantt
   const demLink = (vista, nome, icone, badge) => `<a href="#demandas" class="${r === 'demandas' && (ui.demVista === 'lista' ? 'lista' : 'quadro') === vista ? 'active' : ''}" onclick="ui.demVista='${vista}';if(location.hash==='#demandas'){event.preventDefault();render();}">${ic(icone)}${nome}${badge != null ? `<span class="badge ${typeof badge === 'string' ? 'bad' : ''}">${badge}</span>` : ''}</a>`;
   h += lbl('Demandas') + demLink('quadro', 'Quadro', 'demandas', alD ? String(alD) : demList().filter(demAberta).length) + demLink('lista', 'Lista', 'itens') + link('gantt');
   h += lbl('Geral') + link('tv') + link('usuarios');
@@ -77,7 +89,7 @@ function render() {
   if (ata) {
     c = calc();
     const a = state.ata, vi = validInfo(a.vigenciaFim, alAta(a), true);
-    $('#pageTitle').textContent = `${ROUTES[r].t} · ${arpTitulo(a)}`;
+    $('#pageTitle').textContent = `${(isServ() && ROTULO_SERV[r]) || ROUTES[r].t} · ${arpTitulo(a)}`;
     $('#pageSub').innerHTML = `${esc(a.objeto)}${a.fornecedor ? ` · ${esc(a.fornecedor)}` : ''} · <span class="chip click ${vi ? vi.cls : 'warn'}" style="padding:1px 9px" onclick="ataValidadeForm()" title="Clique para alterar a vigência/validade da ARP">${ic('cal', 12)} ${vi ? 'ARP ' + vi.txt : 'informar validade da ARP'}</span>`;
     document.title = `${arpTitulo(a)} · Painel SUBINF/TJRR`;
     $('#btnUndo').disabled = !undoStack.length; $('#btnRedo').disabled = !redoStack.length;

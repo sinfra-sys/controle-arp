@@ -145,6 +145,22 @@ const Store = (() => {
     delete cache[col][id]; delete serverRev[col][id];
   };
 
+  /* ---------------- documentos avulsos (ex.: tabela de serviços) ----------------
+     Ficam fora da coleção "atas" para não pesar a cada gravação. Coleção: catalogos/{id}. */
+  const DKEY = 'arp-doc-';
+  S.getDoc = async (col, id) => {
+    if (S.mode === 'local') { try { return JSON.parse(localStorage.getItem(DKEY + col + '/' + id) || 'null'); } catch (e) { return null; } }
+    const s = await db.collection(col).doc(id).get(); return s.exists ? s.data() : null;
+  };
+  S.setDoc = async (col, id, data) => {
+    if (S.mode === 'local') { try { localStorage.setItem(DKEY + col + '/' + id, JSON.stringify(data)); } catch (e) { throw new Error('Não há espaço no navegador para gravar a tabela.'); } return; }
+    await db.collection(col).doc(id).set(plain(data));
+  };
+  S.delDoc = async (col, id) => {
+    if (S.mode === 'local') { localStorage.removeItem(DKEY + col + '/' + id); return; }
+    await db.collection(col).doc(id).delete();
+  };
+
   /* ---------------- usuários e acesso ---------------- */
   S.signIn = async () => {
     const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
