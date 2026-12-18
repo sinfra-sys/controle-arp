@@ -1,8 +1,8 @@
 /* Service worker: deixa o aplicativo instalável e abrindo rápido (cache dos arquivos).
    Ao publicar uma nova versão, aumente VERSAO para forçar a atualização. */
-const VERSAO = 'v9';
+const VERSAO = 'v10';
 const CACHE = 'controle-arp-' + VERSAO;
-const SHELL = ['./', 'index.html', 'css/app.css', 'firebase-config.js', 'js/store.js', 'js/arp.js', 'js/pdf.js', 'js/os.js', 'js/demandas.js', 'js/gmail.js', 'js/home.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+const SHELL = ['./', 'index.html', 'css/app.css', 'firebase-config.js', 'js/store.js', 'js/arp.js', 'js/pdf.js', 'js/os.js', 'js/servicos.js', 'js/demandas.js', 'js/gmail.js', 'js/home.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 const CDN = /^https:\/\/(www\.gstatic\.com\/firebasejs|cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net)\//;
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

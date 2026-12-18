@@ -19,6 +19,10 @@ service cloud.firestore {
       allow read, create, update: if autorizado();
       allow delete: if admin();
     }
+    match /catalogos/{id} {       // tabelas de serviços das atas por composição
+      allow read, create, update: if autorizado();
+      allow delete: if admin();
+    }
     match /demandas/{id} {
       allow read, create, update: if autorizado();
       allow delete: if admin();   // só administradores excluem demandas
