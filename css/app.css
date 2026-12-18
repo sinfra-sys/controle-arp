@@ -549,3 +549,25 @@ tr.cat-g td{background:var(--surface-2);font-weight:700;font-size:12px;text-tran
   .emp-card .vals{grid-template-columns:1fr 1fr}.emp-card .vals div:last-child{grid-column:1/-1}
   .tabbar .ti{width:46px}
 }
+
+/* demandas: vários checklists e datas nas etapas */
+.chk-grupo{border:1px solid var(--line);border-radius:14px;padding:10px;background:var(--surface)}
+.chk-grupo+.chk-grupo{margin-top:10px}
+.chk-ghead{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.chk-gnome{flex:1;min-width:0;border:1px solid transparent;border-radius:9px;padding:5px 8px;font-weight:700;font-size:14px;background:transparent;outline:0}
+.chk-gnome:hover{border-color:var(--line-2)}.chk-gnome:focus{border-color:var(--primary);background:#fff}
+.chk-dt{border:1px solid var(--line-2);border-radius:9px;padding:4px 6px;font-size:12.5px;background:#fff;color:var(--ink-2);width:132px;flex:none}
+.chk-dt:not(:valid),.chk-dt[value=""]{color:var(--ink-3)}
+.chk-dt.late{border-color:#f3c5c5;background:var(--bad-soft);color:var(--bad-ink)}
+.chk-add{display:flex;gap:8px;margin-top:8px}
+.chk-add input{border:1px solid var(--line-2);border-radius:12px;padding:8px 12px;outline:0;background:#fff}
+.chk-add input[data-novo]{flex:1;min-width:0}.chk-add input[type=date]{width:140px;flex:none;color:var(--ink-2)}
+.dem-chk .chk{align-items:flex-start}.dem-chk .chk-t{flex:1;min-width:0}
+.etapa-dt{padding:1px 7px;font-size:11px;margin-left:4px;flex:none}
+.dem-chk-l{display:flex;justify-content:space-between;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-3);margin-top:4px}
+.dem-chk-l:first-child{margin-top:0}
+@media (max-width:900px){
+  .chk-row{flex-wrap:wrap}.chk-row .chk{flex:1 1 100%}.chk-dt{flex:1;width:auto;font-size:16px}
+  .chk-add{flex-wrap:wrap}.chk-add input[data-novo]{flex:1 1 100%;font-size:16px}.chk-add input[type=date]{flex:1;font-size:16px}
+  .chk-gnome{font-size:16px}
+}
