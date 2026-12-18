@@ -599,3 +599,26 @@ body.dragging,body.dragging *{cursor:grabbing!important;-webkit-user-select:none
   .mod-dias input{font-size:16px}
   .chk-add input[data-mnovo]{font-size:16px}
 }
+/* ===== v14: títulos em maiúsculas + modo TV reorganizado ===== */
+#pageTitle,#mbarTitle,.tv-brand b{text-transform:uppercase;letter-spacing:.01em}
+.tv-banner{display:flex;align-items:center;gap:16px;background:linear-gradient(135deg,#0aac23,#08861c);color:#fff;border-radius:22px;padding:16px 26px;font-size:24px;margin-bottom:20px;box-shadow:var(--shadow)}
+.tv-banner b{font-size:32px}
+.tv-2col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
+.tv-col h3,.tv-colh{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-size:24px}
+.tv-col h3 .badge,.tv-colh .badge{font-size:16px;padding:2px 12px;border-radius:99px;background:var(--line);color:var(--ink-2)}
+.tv-colh .badge.bad{background:var(--bad-soft);color:var(--bad-ink)}
+.tv-row{margin-bottom:14px}
+.tv-row .top{display:flex;justify-content:space-between;gap:14px;font-size:18px;margin-bottom:6px}
+.tv-row .top>b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tv-row .top>span{flex:none;color:var(--ink-2)}
+.tv-row .top .muted{font-weight:400;font-size:15px}
+.tv-row em{font-style:normal;font-weight:600}.tv-row em.bad{color:var(--bad-ink)}.tv-row em.warn{color:#9a6a00}.tv-row em.good{color:var(--good-ink)}
+.tv-row .stack{height:16px}
+.tv-mais,.tv-vazio{font-size:16px;padding:4px 0}
+.tv-legenda{display:flex;align-items:center;gap:22px;margin-top:14px;font-size:15px}
+.tv-kpis-eq{margin-bottom:20px}.tv-kpis-eq .tv-kpi{padding:18px 24px}.tv-kpis-eq .tv-kpi b{font-size:36px;margin:6px 0 2px}
+.tv-ofs h3{margin:0 0 12px;font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-ofs h3 .muted{font-weight:400;font-size:16px}
+.tv-of{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:19px}
+.tv-of .chip{font-size:16px;padding:4px 12px}
+.tv-col .alerts{gap:12px}
