@@ -422,3 +422,24 @@ tr.arq td{color:var(--ink-3)}tr.arq td b{color:var(--ink-2)}
 .sei-prev table{border-collapse:collapse}.sei-prev p{margin:4px 0}
 .chk-pill{position:relative}.chk-pill input{left:0;top:0;width:1px;height:1px}
 .sub-vazio{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px}
+
+/* atas de serviços por composição */
+.os-tbl td small{display:block}
+.os-busca{position:relative;margin-bottom:10px}
+.os-res{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;background:var(--surface);border:1px solid var(--line-2);border-radius:12px;box-shadow:0 12px 32px rgba(20,30,50,.18);max-height:340px;overflow:auto;padding:4px}
+.os-opt{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:8px;font:inherit;font-size:12.5px;cursor:pointer;line-height:1.45}
+.os-opt:hover{background:var(--surface-2)}.os-opt em{display:block;font-style:normal;color:var(--primary-d);font-weight:600;font-size:12px}
+.os-comp td,.os-mini td{padding:5px 6px;vertical-align:middle}.os-comp td small{display:block}
+tr.cat-g td{background:var(--surface-2);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.3px;color:var(--ink-2)}
+
+/* menu lateral: árvore setor → ata → páginas */
+.nav-atas .nav-ata{display:flex;align-items:center;gap:6px;padding:7px 10px 7px 12px;font-size:13px;border-radius:10px}
+.nav-atas details .nav-ata{padding-left:18px}
+.nav-ata .nav-nome{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-ata .nav-car{font-size:10px;color:var(--ink-3);width:10px}
+.nav-ata.cur{background:var(--primary-soft)}
+.nav-ata .badge{margin-left:auto;font-size:10.5px;padding:0 7px;border-radius:99px}
+.nav-atas .nav-sub{margin:2px 0 6px 18px}
+.nav-atas details .nav-sub{margin-left:24px}
+.nav-atas summary{padding:6px 8px;font-size:12px}
+.nav-atas .nav-sub a{padding:6px 10px;gap:8px;font-size:12.5px;white-space:nowrap}.nav-atas .nav-sub a svg{width:15px;height:15px;flex:none}.nav-atas .nav-sub,.nav-atas details .nav-sub{margin-left:12px;padding-left:4px}
