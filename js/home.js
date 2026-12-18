@@ -51,8 +51,9 @@ function renderHome() {
       ${gmailCard()}
       <div class="card s6"><div class="card-head"><div><h3>Saldo das atas</h3><p>Valor registrado: ${fm(T.vc)} · executado ${fm(T.vx)} · saldo livre ${fm(T.vl)}</p></div>${legendaAtas}</div><div class="bars">${barrasAtas(lin)}</div></div>
       <div class="card s6"><div class="card-head"><div><h3>Demandas</h3><p>${R.ab.length} aberta(s) · ${R.concMes} concluída(s) no mês</p></div></div>${ch.stack}<div class="section-title" style="margin:20px 0 10px">% concluído por responsável</div><div class="bars">${ch.resp}</div></div>
-      <div class="card s12"><div class="card-head"><div><h3>Cronograma das demandas abertas</h3><p>Semanas de cada demanda — clique em uma demanda para abrir</p></div><a class="btn sm" href="#cronograma">Ver completo</a></div>${ganttHtml(abertasGantt, { maxSemanas: 16 })}</div>
+      <div class="card s12"><div class="card-head"><div><h3>Cronograma das demandas abertas</h3><p>Semanas de cada demanda — clique em uma demanda para abrir</p></div><a class="btn sm" href="#cronograma">Ver completo</a></div>${ganttHtml(abertasGantt)}</div>
     </div>`;
+  ganttRolar();
 }
 
 /* ---------------- Modo TV (slides) ---------------- */
@@ -116,7 +117,7 @@ function tvSlides() {
   // 3) demandas por situação e cronograma geral
   if (demList().length) {
     slides.push({ t: 'Demandas', h: `<div class="tv-card">${ch.stack}</div><div class="tv-card" style="margin-top:22px"><h3 style="margin:0 0 14px">% concluído por responsável</h3><div class="bars">${ch.resp}</div></div>` });
-    if (ab.length) slides.push({ t: 'Cronograma geral das demandas', h: `<div class="tv-card">${ganttHtml(ab, { maxSemanas: 12, compacto: true })}</div>` });
+    if (ab.length) slides.push({ t: 'Cronograma geral das demandas', h: `<div class="tv-card">${ganttHtml(ab, { compacto: true })}</div>` });
   }
   // 4) uma tela por equipe (setor): contratos e demandas da equipe
   const setores = [...Store.setores()];
@@ -152,6 +153,7 @@ function renderTV() {
         <button onclick="document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()" title="Tela cheia (F)">${ic('max', 18)}</button><button onclick="location.hash='home'" title="Sair (Esc)">${ic('x', 18)}</button></div>
       <div class="tv-prog"><i style="animation-duration:${seg}s;animation-play-state:${tvPaused ? 'paused' : 'running'}"></i></div></footer></div>`;
   const tick = () => { const e = $('#tvClock'); if (e) e.innerHTML = `<b>${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</b><small>${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</small>`; };
+  ganttRolar();
   tick(); clearInterval(tvClock); tvClock = setInterval(tick, 10000);
   clearInterval(tvTimer);
   if (!tvPaused) tvTimer = setInterval(() => { if (!modalOpen()) tvGo(tvIdx + 1); }, seg * 1000);

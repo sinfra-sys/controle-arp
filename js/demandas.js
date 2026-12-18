@@ -560,6 +560,22 @@ function renderDemandas() {
 }
 
 /* ---------------- Cronograma semanal ---------------- */
+/** Posiciona cada cronograma na semana atual (com 2 semanas anteriores à vista). */
+function ganttRolar() {
+  $$('.gantt[data-hoje]').forEach(g => {
+    const w = parseFloat(getComputedStyle(g).getPropertyValue('--w')) || 36;
+    g.scrollLeft = Math.max(0, (+g.dataset.hoje - 2) * w);
+    // com o mouse: clicar e arrastar o fundo do cronograma rola para os lados (ou Shift + roda do mouse)
+    if (g.classList.contains('compact') || g.dataset.pan) return; g.dataset.pan = 1;
+    g.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('.g-bar,.g-name')) return;
+      const x0 = e.clientX, s0 = g.scrollLeft; g.classList.add('panning');
+      const mv = ev => { g.scrollLeft = s0 - (ev.clientX - x0); };
+      const up = () => { g.classList.remove('panning'); document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); };
+      document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
+    });
+  });
+}
 const dOf = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
 const isoOf = dt => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 const mondayOf = dt => { const x = new Date(dt); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
@@ -567,17 +583,17 @@ const mondayOf = dt => { const x = new Date(dt); x.setHours(0, 0, 0, 0); x.setDa
  * Cronograma por semanas: cada semana é um quadrado e a demanda ocupa as semanas
  * inteiras em que acontece (da semana do início até a semana do prazo).
  */
-function ganttHtml(list, { maxSemanas = 52, compacto = false } = {}) {
+function ganttHtml(list, { maxSemanas = 260, compacto = false } = {}) {
   const items = list.filter(d => d.status !== 'cancelada' && (d.inicio || d.prazo));
   if (!items.length) return `<div class="empty"><b>Nenhuma demanda com datas</b>Informe início e prazo para ver o cronograma.</div>`;
   const SEM = 7 * 864e5, hoje = new Date(); hoje.setHours(0, 0, 0, 0);
   const st = d => mondayOf(dOf(d.inicio || d.prazo)), en = d => mondayOf(dOf(d.prazo || d.inicio));
   const semHoje = mondayOf(hoje);
-  // período: das demandas, com no mínimo 6 semanas antes e 30 depois de hoje
-  let ini = new Date(Math.min(...items.map(d => +st(d)), +semHoje - (compacto ? 2 : 6) * SEM));
-  const fim = new Date(Math.max(...items.map(d => +en(d)), +semHoje + (compacto ? 10 : 30) * SEM));
-  let semanas = Math.round((fim - ini) / SEM) + 1;
-  if (semanas > maxSemanas) { ini = new Date(Math.max(+ini, +semHoje - 8 * SEM)); semanas = Math.min(maxSemanas, Math.round((fim - ini) / SEM) + 1); }
+  // período: do início mais antigo (até 1 ano para trás) até o fim mais distante + 1 ano de folga.
+  // A tela abre na semana atual (ver ganttRolar) e mostra o quanto couber; o resto é rolagem lateral.
+  const ini = new Date(Math.max(Math.min(...items.map(d => +st(d)), +semHoje - 4 * SEM), +semHoje - 52 * SEM));
+  const fim = new Date(Math.max(...items.map(d => +en(d)), +semHoje) + 52 * SEM);
+  const semanas = Math.min(maxSemanas, Math.round((fim - ini) / SEM) + 1);
   const idx = dt => Math.round((dt - ini) / SEM);
   const cols = Array.from({ length: semanas }, (_, i) => new Date(+ini + i * SEM));
   const iHoje = idx(semHoje);
@@ -593,7 +609,7 @@ function ganttHtml(list, { maxSemanas = 52, compacto = false } = {}) {
       <div class="g-track"><div class="g-now" style="left:calc(${iHoje} * var(--w))"></div>
         <div class="g-bar" style="left:calc(${a} * var(--w));width:calc(${b - a + 1} * var(--w));--c:${cor}" data-tip="${esc(tip)}" ${compacto ? '' : `onclick="demandaForm('${d.id}')"`}><i style="width:${p * 100}%"></i>${b - a >= 1 ? `<span>${fp(p)}</span>` : ''}</div></div></div>`;
   }).join('');
-  return `<div class="gantt ${compacto ? 'compact' : ''}" style="--n:${semanas}"><div class="g-inner">
+  return `<div class="gantt ${compacto ? 'compact' : ''}" style="--n:${semanas}" data-hoje="${iHoje}"><div class="g-inner">
     <div class="g-row g-head g-head-m"><div class="g-name"></div><div class="g-weeks">${headMes}</div></div>
     <div class="g-row g-head"><div class="g-name">Demanda</div><div class="g-weeks">${head}</div></div>${rows}</div></div>`;
 }function renderGantt() {
@@ -601,5 +617,5 @@ function ganttHtml(list, { maxSemanas = 52, compacto = false } = {}) {
   $('#view').innerHTML = `${demToolbar('cronograma')}<div class="card"><div class="card-head"><div><h3>Cronograma</h3><p>Cada quadrado é uma semana (segunda a domingo). A demanda ocupa as semanas inteiras entre início e prazo; a coluna destacada é a semana atual e o preenchimento mais escuro é o % concluído.</p></div>
     <div class="legend-row">${Object.entries(DEM_STATUS).filter(([k]) => k !== 'cancelada').map(([k, v]) => `<span><i style="background:${DEM_COR[k]}"></i>${v}</span>`).join('')}<span><i style="background:var(--bad)"></i>Atrasada</span></div></div>
     ${ganttHtml(list)}</div>`;
-  wireDemToolbar();
+  wireDemToolbar(); ganttRolar();
 }
