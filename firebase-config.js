@@ -21,4 +21,4 @@ const FIREBASE_CONFIG = {
 /* Opcional — caixa de entrada do Gmail na página inicial e no modo TV.
    ID do cliente OAuth (tipo "Aplicativo da Web") do mesmo projeto no
    Google Cloud. Veja o passo "Gmail" do README. */
-const GMAIL_CLIENT_ID = 'COLE_AQUI';
+const GMAIL_CLIENT_ID = '352918722703-tkh6o132h4laj7lhd2k4epsf9p90m5vh.apps.googleusercontent.com';
