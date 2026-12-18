@@ -14,6 +14,9 @@ const alDem = d => dflt(d.alertaDias, ALERTA_PADRAO.demanda);
 
 function normDemanda(d) {
   d = d || {};
+  // vários checklists por demanda; cada etapa pertence a um (campo "lista") e pode ter data (opcional)
+  const listas = (Array.isArray(d.listas) && d.listas.length ? d.listas : [{ id: 'l1', nome: 'Checklist' }]).map(l => ({ id: l.id || uid(), nome: l.nome || 'Checklist' }));
+  const lid = x => listas.some(l => l.id === x) ? x : listas[0].id;
   return {
     ...d,
     id: d.id || uid(), titulo: d.titulo || '', descricao: d.descricao || '', responsavel: d.responsavel || '',
@@ -21,7 +24,8 @@ function normDemanda(d) {
     status: DEM_STATUS[d.status] ? d.status : 'afazer', prioridade: DEM_PRIOR[d.prioridade] ? d.prioridade : 'media',
     setores: Array.isArray(d.setores) ? d.setores.filter(Boolean) : [],
     ataId: d.ataId || '', processo: d.processo || '', concluidaEm: d.concluidaEm || '',
-    checklist: (d.checklist || []).map(c => ({ id: c.id || uid(), texto: c.texto || '', feito: !!c.feito })),
+    listas,
+    checklist: (d.checklist || []).map(c => ({ id: c.id || uid(), texto: c.texto || '', feito: !!c.feito, data: c.data || '', lista: lid(c.lista) })),
     log: Array.isArray(d.log) ? d.log.slice(-200) : [],
   };
 }
@@ -34,11 +38,23 @@ function demPct(d) {
 }
 const demDias = d => demAberta(d) ? daysUntil(d.prazo) : null;
 const demAtrasada = d => demAberta(d) && d.prazo && daysUntil(d.prazo) < 0;
-/** Demandas com prazo vencido ou dentro da janela de alerta. */
+/** Etapas abertas com data vencida ou para hoje. */
+const etapasVencidas = d => demAberta(d) ? d.checklist.filter(c => !c.feito && c.data && daysUntil(c.data) <= 0) : [];
+/** Chip da data de uma etapa (vermelho se vencida, amarelo se faltam até 2 dias). */
+function etapaChip(c) {
+  if (!c.data) return '';
+  const x = daysUntil(c.data), cls = c.feito ? '' : x < 0 ? 'bad' : x <= 2 ? 'warn' : '';
+  return `<span class="chip etapa-dt ${cls}">${ic('cal', 11)} ${fmtDate(c.data).slice(0, 5)}${!c.feito && x < 0 ? ` · ${-x}d atraso` : !c.feito && x === 0 ? ' · hoje' : ''}</span>`;
+}
+/** Demandas com prazo vencido ou dentro da janela de alerta (+ etapas com data vencida). */
 function demUrgentes() {
-  return demList().filter(d => { const x = demDias(d); return x != null && x <= alDem(d); })
-    .map(d => ({ tipo: 'demanda', id: d.id, titulo: demDias(d) < 0 ? `Demanda atrasada: ${d.titulo}` : `Demanda vence em ${daysLabel(demDias(d))}: ${d.titulo}`, det: `${d.responsavel ? 'Responsável: ' + Store.nomeDe(d.responsavel) + ' · ' : ''}prazo ${fmtDate(d.prazo)} · ${fp(demPct(d))} concluído`, dias: demDias(d) }))
-    .sort((a, b) => a.dias - b.dias);
+  const out = demList().filter(d => { const x = demDias(d); return x != null && x <= alDem(d); })
+    .map(d => ({ tipo: 'demanda', id: d.id, titulo: demDias(d) < 0 ? `Demanda atrasada: ${d.titulo}` : `Demanda vence em ${daysLabel(demDias(d))}: ${d.titulo}`, det: `${d.responsavel ? 'Responsável: ' + Store.nomeDe(d.responsavel) + ' · ' : ''}prazo ${fmtDate(d.prazo)} · ${fp(demPct(d))} concluído`, dias: demDias(d) }));
+  demList().forEach(d => etapasVencidas(d).forEach(c => {
+    const x = daysUntil(c.data), l = d.listas.length > 1 ? (d.listas.find(l => l.id === c.lista)?.nome || '') + ' · ' : '';
+    out.push({ tipo: 'demanda', id: d.id, titulo: x < 0 ? `Etapa atrasada: ${c.texto}` : `Etapa para hoje: ${c.texto}`, det: `${d.titulo} · ${l}data ${fmtDate(c.data)}${d.responsavel ? ' · ' + Store.nomeDe(d.responsavel) : ''}`, dias: x });
+  }));
+  return out.sort((a, b) => a.dias - b.dias);
 }
 const respNome = r => r ? (r.includes('@') ? Store.nomeDe(r) : r) : 'Sem responsável';
 const prazoChip = d => {
@@ -73,7 +89,10 @@ function demDiff(a, b) {
   if (a.ataId !== b.ataId) { const s = b.ataId && Store.get('atas', b.ataId); out.push(`ARP: ${s ? arpTitulo(s.ata) : 'nenhuma'}`); }
   if (a.descricao !== b.descricao) out.push('Descrição alterada');
   const ca = new Map((a.checklist || []).map(c => [c.id, c])), cb = new Map(b.checklist.map(c => [c.id, c]));
-  b.checklist.forEach(c => { const o = ca.get(c.id); if (!o) out.push(`Etapa incluída: “${c.texto}”`); else { if (o.texto !== c.texto) out.push(`Etapa renomeada: “${o.texto}” → “${c.texto}”`); if (o.feito !== c.feito) out.push(`Etapa “${c.texto}” ${c.feito ? 'concluída' : 'reaberta'}`); } });
+  const la = new Map((a.listas || []).map(l => [l.id, l])), lb = new Map(b.listas.map(l => [l.id, l]));
+  b.listas.forEach(l => { const o = la.get(l.id); if (!o) { if (!(l.id === 'l1' && !a.listas)) out.push(`Checklist criado: “${l.nome}”`); } else if (o.nome !== l.nome) out.push(`Checklist renomeado: “${o.nome}” → “${l.nome}”`); });
+  la.forEach((l, id) => { if (!lb.has(id)) out.push(`Checklist removido: “${l.nome}”`); });
+  b.checklist.forEach(c => { const o = ca.get(c.id); if (!o) out.push(`Etapa incluída: “${c.texto}”${c.data ? ' (' + fmtDate(c.data) + ')' : ''}`); else { if (o.texto !== c.texto) out.push(`Etapa renomeada: “${o.texto}” → “${c.texto}”`); if (o.feito !== c.feito) out.push(`Etapa “${c.texto}” ${c.feito ? 'concluída' : 'reaberta'}`); if ((o.data || '') !== c.data) out.push(`Etapa “${c.texto}”: data ${c.data ? fmtDate(c.data) : 'removida'}`); } });
   ca.forEach((c, id) => { if (!cb.has(id)) out.push(`Etapa removida: “${c.texto}”`); });
   return out.join(' · ');
 }
@@ -121,33 +140,71 @@ function demandaForm(id, pre = {}) {
         <label class="field"><span>Processo (SEI)</span><input id="dProc" value="${esc(d.processo)}"></label>
         <label class="field span4"><span>ARP relacionada (opcional)</span><select id="dAta"><option value="">— nenhuma —</option>${atas.map(s => `<option value="${s.ataId}" ${d.ataId === s.ataId ? 'selected' : ''}>${esc(arpTitulo(s.ata))} — ${esc(s.ata.objeto || '')}</option>`).join('')}</select></label>
       </div>
-      <div class="section-title" style="display:flex;justify-content:space-between;align-items:center">Checklist <span class="muted" id="dPct" style="text-transform:none;letter-spacing:0"></span></div>
+      <div class="section-title" style="display:flex;justify-content:space-between;align-items:center">Checklists <span class="muted" id="dPct" style="text-transform:none;letter-spacing:0"></span></div>
       <div class="progress" style="margin-bottom:12px"><i id="dBar" style="width:0;background:var(--good)"></i></div>
-      <div id="dChk" class="chk-list"></div>
-      <div style="display:flex;gap:8px;margin-top:10px"><input id="dNovo" placeholder="Nova etapa — Enter para adicionar" style="flex:1;border:1px solid var(--line-2);border-radius:12px;padding:9px 12px;outline:0"><button type="button" class="btn sm" id="dAdd">${ic('plus', 14)} Adicionar</button></div>
+      <div id="dChk"></div>
+      <button type="button" class="btn sm" id="dNovaLista" style="margin-top:10px">${ic('plus', 14)} Novo checklist</button>
       <ul class="err-list" id="dErr" style="margin-top:14px"></ul>
       ${d0 ? `<div class="section-title">Histórico de movimentações (${hist.length})</div>
       <div class="dem-hist">${hist.length ? hist.map(l => `<div class="log-item"><time>${new Date(l.ts).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</time><div style="flex:1">${esc(l.msg)}</div>${l.by ? `<span class="muted">${esc(Store.nomeDe(l.by))}</span>` : ''}</div>`).join('') : '<div class="muted" style="padding:8px 0">Sem registros.</div>'}</div>` : ''}`,
     foot: `${d0 && adm ? `<button class="btn ghost danger" id="dDel" style="margin-right:auto">${ic('trash', 15)} Excluir</button>` : '<span class="grow"></span>'}<button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="dSave">${ic('save', 16)} Salvar</button>`,
     onMount: m => {
+      // um bloco por checklist; cada etapa tem texto, data opcional, subir e remover
       const drawChk = () => {
-        $('#dChk', m).innerHTML = d.checklist.length ? d.checklist.map((c, i) => `<div class="chk-row ${c.feito ? 'done' : ''}"><label class="chk"><input type="checkbox" data-ck="${i}" ${c.feito ? 'checked' : ''}> <input class="chk-txt" data-tx="${i}" value="${esc(c.texto)}"></label>
-          <button type="button" class="icon-btn plain" data-up="${i}" title="Subir" ${i ? '' : 'disabled'}>↑</button><button type="button" class="icon-btn plain del" data-rm="${i}" title="Remover">${ic('x', 14)}</button></div>`).join('')
-          : '<div class="muted" style="font-size:13px">Nenhuma etapa. Ex.: “Emitir OF”, “Agendar entrega”, “Conferir instalação”.</div>';
+        const varias = d.listas.length > 1;
+        $('#dChk', m).innerHTML = d.listas.map(l => {
+          const its = d.checklist.map((c, i) => ({ c, i })).filter(x => x.c.lista === l.id);
+          const feitos = its.filter(x => x.c.feito).length;
+          return `<div class="chk-grupo" data-l="${l.id}">
+            <div class="chk-ghead"><input class="chk-gnome" data-ln="${l.id}" value="${esc(l.nome)}" title="Nome do checklist" placeholder="Nome do checklist"><span class="muted">${its.length ? `${feitos}/${its.length}` : ''}</span>${varias ? `<button type="button" class="icon-btn plain del" data-rml="${l.id}" title="Excluir este checklist">${ic('trash', 14)}</button>` : ''}</div>
+            <div class="chk-list">${its.length ? its.map(({ c, i }, k) => `<div class="chk-row ${c.feito ? 'done' : ''}"><label class="chk"><input type="checkbox" data-ck="${i}" ${c.feito ? 'checked' : ''}> <input class="chk-txt" data-tx="${i}" value="${esc(c.texto)}"></label>
+              <input type="date" class="chk-dt ${!c.feito && c.data && daysUntil(c.data) < 0 ? 'late' : ''}" data-dt="${i}" value="${c.data}" title="Data da etapa (opcional)">
+              <button type="button" class="icon-btn plain" data-up="${i}" title="Subir" ${k ? '' : 'disabled'}>↑</button><button type="button" class="icon-btn plain del" data-rm="${i}" title="Remover">${ic('x', 14)}</button></div>`).join('')
+              : '<div class="muted" style="font-size:13px;padding:2px 4px">Nenhuma etapa. Ex.: “Emitir OF”, “Agendar entrega”, “Conferir instalação”.</div>'}</div>
+            <div class="chk-add"><input data-novo="${l.id}" placeholder="Nova etapa — Enter para adicionar"><input type="date" data-novod="${l.id}" title="Data (opcional)"><button type="button" class="btn sm" data-add="${l.id}">${ic('plus', 14)} Adicionar</button></div>
+          </div>`;
+        }).join('');
         const p = demPct({ ...d, status: $('#dSt', m).value });
         $('#dPct', m).textContent = d.checklist.length ? `${d.checklist.filter(c => c.feito).length} de ${d.checklist.length} · ${fp(p)}` : '';
         $('#dBar', m).style.width = p * 100 + '%';
       };
-      m.addEventListener('change', ev => { const i = ev.target.dataset.ck; if (i != null) { d.checklist[+i].feito = ev.target.checked; drawChk(); } if (ev.target.id === 'dSt') drawChk(); });
-      m.addEventListener('input', ev => { const i = ev.target.dataset.tx; if (i != null) d.checklist[+i].texto = ev.target.value; });
+      const add = lid => {
+        const inp = $(`[data-novo="${lid}"]`, m), dt = $(`[data-novod="${lid}"]`, m), t = inp.value.trim(); if (!t) return;
+        d.checklist.push({ id: uid(), texto: t, feito: false, data: dt.value, lista: lid });
+        drawChk(); $(`[data-novo="${lid}"]`, m).focus();
+      };
+      m.addEventListener('change', ev => {
+        const t = ev.target, i = t.dataset.ck;
+        if (i != null) { d.checklist[+i].feito = t.checked; drawChk(); }
+        if (t.dataset.dt != null) { d.checklist[+t.dataset.dt].data = t.value; t.classList.toggle('late', !!t.value && !d.checklist[+t.dataset.dt].feito && daysUntil(t.value) < 0); }
+        if (t.id === 'dSt') drawChk();
+      });
+      m.addEventListener('input', ev => {
+        const t = ev.target;
+        if (t.dataset.tx != null) d.checklist[+t.dataset.tx].texto = t.value;
+        if (t.dataset.ln) d.listas.find(l => l.id === t.dataset.ln).nome = t.value;
+      });
+      m.addEventListener('keydown', ev => { const t = ev.target; if (ev.key === 'Enter' && (t.dataset.novo || t.dataset.novod)) { ev.preventDefault(); add(t.dataset.novo || t.dataset.novod); } });
       m.addEventListener('click', ev => {
         const b = ev.target.closest('button'); if (!b) return;
+        if (b.dataset.add) add(b.dataset.add);
         if (b.dataset.rm != null) { d.checklist.splice(+b.dataset.rm, 1); drawChk(); }
-        if (b.dataset.up != null) { const i = +b.dataset.up; [d.checklist[i - 1], d.checklist[i]] = [d.checklist[i], d.checklist[i - 1]]; drawChk(); }
+        if (b.dataset.up != null) {
+          // sobe a etapa dentro do próprio checklist
+          const i = +b.dataset.up, l = d.checklist[i].lista;
+          let j = i - 1; while (j >= 0 && d.checklist[j].lista !== l) j--;
+          if (j >= 0) { [d.checklist[j], d.checklist[i]] = [d.checklist[i], d.checklist[j]]; drawChk(); }
+        }
+        if (b.dataset.rml) {
+          const l = d.listas.find(x => x.id === b.dataset.rml), n = d.checklist.filter(c => c.lista === l.id).length;
+          if (n && !confirm(`Excluir o checklist “${l.nome}” e suas ${n} etapa(s)?`)) return;
+          d.listas = d.listas.filter(x => x !== l); d.checklist = d.checklist.filter(c => c.lista !== l.id); drawChk();
+        }
       });
-      const add = () => { const t = $('#dNovo', m).value.trim(); if (!t) return; d.checklist.push({ id: uid(), texto: t, feito: false }); $('#dNovo', m).value = ''; drawChk(); $('#dNovo', m).focus(); };
-      $('#dAdd', m).onclick = add;
-      $('#dNovo', m).addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); add(); } });
+      $('#dNovaLista', m).onclick = () => {
+        const l = { id: uid(), nome: `Checklist ${d.listas.length + 1}` }; d.listas.push(l); drawChk();
+        const n = $(`[data-ln="${l.id}"]`, m); n.focus(); n.select();
+      };
       if (d0 && adm) $('#dDel', m).onclick = async () => {
         closeModal();
         if (!Store.isAdmin()) { toast('Somente administradores podem excluir.', 'bad'); return; }
@@ -162,7 +219,7 @@ function demandaForm(id, pre = {}) {
         $('#dErr', m).innerHTML = errs.map(x => `<li>${esc(x)}</li>`).join(''); if (errs.length) return;
         const st = v('dSt'), al = v('dAl');
         const antes = d0 ? d0.status : null;
-        Object.assign(d, { titulo: v('dTit'), descricao: $('#dDesc', m).value.trim(), responsavel: v('dResp'), setores: lerSetores('dSet', m), status: st, prioridade: v('dPr'), inicio: v('dIni'), prazo: v('dPrazo'), alertaDias: al === '' ? '' : Math.max(0, Math.round(+al)), processo: v('dProc'), ataId: v('dAta'), checklist: d.checklist.filter(c => c.texto.trim()) });
+        Object.assign(d, { titulo: v('dTit'), descricao: $('#dDesc', m).value.trim(), responsavel: v('dResp'), setores: lerSetores('dSet', m), status: st, prioridade: v('dPr'), inicio: v('dIni'), prazo: v('dPrazo'), alertaDias: al === '' ? '' : Math.max(0, Math.round(+al)), processo: v('dProc'), ataId: v('dAta'), listas: d.listas.map(l => ({ ...l, nome: l.nome.trim() || 'Checklist' })), checklist: d.checklist.filter(c => c.texto.trim()) });
         if (st === 'concluida' && antes !== 'concluida') d.concluidaEm = todayISO();
         if (st !== 'concluida') d.concluidaEm = '';
         if (!adm && d.responsavel && d.responsavel !== eu && d.responsavel !== (d0 && d0.responsavel)) { toast('Somente administradores atribuem demandas a outras pessoas.', 'bad'); return; }
@@ -236,6 +293,17 @@ function demChartsHtml(R) {
   }).join('') || '<div class="empty"><b>Nenhuma demanda aberta</b></div>';
   return { stack, resp };
 }
+/** Etapas no cartão: agrupadas por checklist (se houver mais de um), até 6 visíveis. */
+function demChkCard(d) {
+  let resto = 6, ocultas = 0;
+  const linha = c => `<label class="chk ${c.feito ? 'done' : ''}"><input type="checkbox" ${c.feito ? 'checked' : ''} onchange="toggleEtapa('${d.id}','${c.id}')"> <span class="chk-t">${esc(c.texto)}</span>${etapaChip(c)}</label>`;
+  const html = d.listas.map(l => {
+    const its = d.checklist.filter(c => c.lista === l.id); if (!its.length) return '';
+    const vis = its.slice(0, Math.max(0, resto)); resto -= vis.length; ocultas += its.length - vis.length;
+    return (d.listas.length > 1 ? `<div class="dem-chk-l">${esc(l.nome)} <span>${its.filter(c => c.feito).length}/${its.length}</span></div>` : '') + vis.map(linha).join('');
+  }).join('');
+  return `<div class="dem-chk">${html}${ocultas ? `<small class="muted">+${ocultas} etapa(s)</small>` : ''}</div>`;
+}
 function demCard(d) {
   const p = demPct(d), feitos = d.checklist.filter(c => c.feito).length;
   const ata = d.ataId ? Store.get('atas', d.ataId) : null;
@@ -243,9 +311,9 @@ function demCard(d) {
     <div class="dem-top"><b>${esc(d.titulo)}</b>${d.prioridade === 'alta' || d.prioridade === 'urgente' ? `<span class="chip ${d.prioridade === 'urgente' ? 'bad' : 'warn'}">${DEM_PRIOR[d.prioridade]}</span>` : ''}</div>
     <div class="dem-meta"><span>${ic('user', 13)} ${esc(respNome(d.responsavel))}</span>${ata ? `<span>${ic('atas', 13)} ${esc(arpTitulo(ata.ata))}</span>` : ''}</div>
     ${d.setores.length ? `<div class="dem-meta">${setorChips(d.setores)}</div>` : ''}
-    <div class="dem-meta">${prazoChip(d)}${d.checklist.length ? `<span class="chip">${ic('check', 12)} ${feitos}/${d.checklist.length}</span>` : ''}</div>
+    <div class="dem-meta">${prazoChip(d)}${d.checklist.length ? `<span class="chip">${ic('check', 12)} ${feitos}/${d.checklist.length}</span>` : ''}${etapasVencidas(d).length ? `<span class="chip bad">${ic('alert', 12)} ${etapasVencidas(d).length} etapa(s) vencida(s)</span>` : ''}</div>
     <div class="progress" style="margin-top:10px;height:6px"><i style="width:${p * 100}%;background:${DEM_COR[d.status]}"></i></div>
-    ${d.checklist.length && demAberta(d) ? `<div class="dem-chk">${d.checklist.slice(0, 6).map(c => `<label class="chk ${c.feito ? 'done' : ''}"><input type="checkbox" ${c.feito ? 'checked' : ''} onchange="toggleEtapa('${d.id}','${c.id}')"> ${esc(c.texto)}</label>`).join('')}${d.checklist.length > 6 ? `<small class="muted">+${d.checklist.length - 6} etapa(s)</small>` : ''}</div>` : ''}
+    ${d.checklist.length && demAberta(d) ? demChkCard(d) : ''}
   </div>`;
 }
 function renderDemandas() {
