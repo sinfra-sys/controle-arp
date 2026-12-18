@@ -12,11 +12,11 @@ const ROUTES = {
   historico: { t: 'Histórico', i: 'historico', r: renderHistorico, ata: true },
   config: { t: 'Dados da ata', i: 'config', r: renderConfig, ata: true },
   demandas: { t: 'Demandas', i: 'demandas', r: renderDemandas },
-  gantt: { t: 'Gráfico de Gantt', i: 'gantt', r: renderGantt },
+  cronograma: { t: 'Cronograma', i: 'gantt', r: renderGantt },
   tv: { t: 'Modo TV', i: 'tv', r: renderTV },
   usuarios: { t: 'Usuários e acesso', nav: 'Usuários', i: 'users', r: renderUsuarios },
 };
-const route = () => { const h = location.hash.slice(1); return ROUTES[h] ? h : 'home'; };
+const route = () => { let h = location.hash.slice(1); if (h === 'gantt') h = 'cronograma'; return ROUTES[h] ? h : 'home'; };
 window.addEventListener('hashchange', () => { render(); if (route() !== 'tv') window.scrollTo(0, 0); });
 
 function navHtml(r) {
@@ -48,9 +48,9 @@ function navHtml(r) {
   };
   const grupos = ataGrupos(filt);
   const soSemSetor = grupos.length === 1 && grupos[0][0] === SEM_SETOR;
-  h += `<div class="nav-atas">${soSemSetor ? grupos[0][1].map(ataHtml).join('') : grupos.map(([g, ss]) => `<details ${qn || ss.some(s => state && s.ataId === state.ataId) || r === 'atas' ? 'open' : ''}><summary>${esc(g)} <span class="badge">${ss.length}</span></summary>${ss.map(ataHtml).join('')}</details>`).join('')}${!filt.length ? `<div class="muted" style="font-size:12px;padding:4px 12px">${qn ? 'Nenhuma ata encontrada.' : 'Nenhuma ata cadastrada.'}</div>` : ''}</div>`;  // Demandas: Quadro, Lista e Gráfico de Gantt
+  h += `<div class="nav-atas">${soSemSetor ? grupos[0][1].map(ataHtml).join('') : grupos.map(([g, ss]) => `<details ${qn || ss.some(s => state && s.ataId === state.ataId) || r === 'atas' ? 'open' : ''}><summary>${esc(g)} <span class="badge">${ss.length}</span></summary>${ss.map(ataHtml).join('')}</details>`).join('')}${!filt.length ? `<div class="muted" style="font-size:12px;padding:4px 12px">${qn ? 'Nenhuma ata encontrada.' : 'Nenhuma ata cadastrada.'}</div>` : ''}</div>`;  // Demandas: Quadro, Lista e Cronograma
   const demLink = (vista, nome, icone, badge) => `<a href="#demandas" class="${r === 'demandas' && (ui.demVista === 'lista' ? 'lista' : 'quadro') === vista ? 'active' : ''}" onclick="ui.demVista='${vista}';if(location.hash==='#demandas'){event.preventDefault();render();}">${ic(icone)}${nome}${badge != null ? `<span class="badge ${typeof badge === 'string' ? 'bad' : ''}">${badge}</span>` : ''}</a>`;
-  h += lbl('Demandas') + demLink('quadro', 'Quadro', 'demandas', alD ? String(alD) : demList().filter(demAberta).length) + demLink('lista', 'Lista', 'itens') + link('gantt');
+  h += lbl('Demandas') + demLink('quadro', 'Quadro', 'demandas', alD ? String(alD) : demList().filter(demAberta).length) + demLink('lista', 'Lista', 'itens') + link('cronograma');
   h += lbl('Geral') + link('tv') + link('usuarios');
   return h;
 }
@@ -74,7 +74,7 @@ function mobileNav(r) {
     tab('#home', 'home', 'Início', r === 'home', al.length) +
     tab('#atas', 'atas', 'Atas', r === 'atas') +
     (state ? tab('#painel', 'painel', 'Ata aberta', ataR) : '') +
-    tab('#demandas', 'demandas', 'Demandas', r === 'demandas' || r === 'gantt', alD) +
+    tab('#demandas', 'demandas', 'Demandas', r === 'demandas' || r === 'cronograma', alD) +
     `<button type="button" onclick="abrirMenu(true)"><span class="ti">${ic('menu', 22)}</span><span>Menu</span></button>`;
   // abas horizontais com as páginas da ata aberta
   const at = $('#ataTabs');
@@ -121,7 +121,7 @@ function render() {
     document.title = `${arpTitulo(a)} · Painel SUBINF/TJRR`;
     $('#btnUndo').disabled = !undoStack.length; $('#btnRedo').disabled = !redoStack.length;
   } else {
-    $('#pageSub').textContent = { home: 'Resumo das atas, demandas e prazos', atas: 'Escolha uma ata para ver o painel, empenhos e ordens de fornecimento', demandas: 'Responsáveis, prazos, checklist e andamento', gantt: 'Cronograma semanal das demandas', usuarios: '' }[r] || '';
+    $('#pageSub').textContent = { home: 'Resumo das atas, demandas e prazos', atas: 'Escolha uma ata para ver o painel, empenhos e ordens de fornecimento', demandas: 'Responsáveis, prazos, checklist e andamento', cronograma: 'Cronograma semanal das demandas', usuarios: '' }[r] || '';
     document.title = 'Painel SUBINF/TJRR';
   }
   ROUTES[r].r(c);

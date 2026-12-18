@@ -51,7 +51,7 @@ function renderHome() {
       ${gmailCard()}
       <div class="card s6"><div class="card-head"><div><h3>Saldo das atas</h3><p>Valor registrado: ${fm(T.vc)} · executado ${fm(T.vx)} · saldo livre ${fm(T.vl)}</p></div>${legendaAtas}</div><div class="bars">${barrasAtas(lin)}</div></div>
       <div class="card s6"><div class="card-head"><div><h3>Demandas</h3><p>${R.ab.length} aberta(s) · ${R.concMes} concluída(s) no mês</p></div></div>${ch.stack}<div class="section-title" style="margin:20px 0 10px">% concluído por responsável</div><div class="bars">${ch.resp}</div></div>
-      <div class="card s12"><div class="card-head"><div><h3>Cronograma das demandas abertas</h3><p>Gantt semanal — clique em uma demanda para abrir</p></div><a class="btn sm" href="#gantt">Ver completo</a></div>${ganttHtml(abertasGantt, { maxSemanas: 16 })}</div>
+      <div class="card s12"><div class="card-head"><div><h3>Cronograma das demandas abertas</h3><p>Semanas de cada demanda — clique em uma demanda para abrir</p></div><a class="btn sm" href="#cronograma">Ver completo</a></div>${ganttHtml(abertasGantt, { maxSemanas: 16 })}</div>
     </div>`;
 }
 
