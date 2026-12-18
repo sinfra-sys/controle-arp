@@ -6,7 +6,7 @@ Aplicativo web (PWA) para controlar **Atas de Registro de Preços**, **notas de 
 - **Modo TV**: slides automáticos com dados do setor, para deixar em uma tela
 - Cadastro de ARP e NE **a partir do PDF** do SEI (com OCR para páginas escaneadas)
 - Busca de itens nos formulários de NE e OF
-- Demandas com responsável, checklist, quadro, lista e **Gantt semanal**
+- Demandas com responsável, checklist, quadro, lista e **Cronograma semanal**
 - Exporta/importa Excel (`Controle.xlsx`) e backup JSON
 - Instalável no computador/celular (PWA) e dados na nuvem (Google Firestore)
 
