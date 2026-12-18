@@ -77,7 +77,7 @@ function urgentServ(c) {
   const out = [], a = state.ata, tit = arpTitulo(a);
   if (a.valorGlobal && c.T.ve > c.T.vc + 0.005) out.push({ tipo: 'inconsistencia', titulo: 'Inconsistência', det: `${tit}: as OS somam ${fm(c.T.ve)}, acima do valor global (${fm(c.T.vc)}).` });
   const dv = daysUntil(a.vigenciaFim);
-  if (!a.arquivada && dv != null && dv <= alAta(a)) out.push({ tipo: 'arp', titulo: dv < 0 ? `${tit} com vigência encerrada` : `${tit} vence em ${daysLabel(dv)}`, det: `Validade ${fmtDate(a.vigenciaFim)} · saldo para contratação ${fm(c.T.vl)}`, dias: dv });
+  if (!a.arquivada && dv != null && dv >= 0 && dv <= alAta(a)) out.push({ tipo: 'arp', titulo: `${tit} vence em ${daysLabel(dv)}`, det: `Validade ${fmtDate(a.vigenciaFim)} · saldo para contratação ${fm(c.T.vl)}`, dias: dv });
   const dc = daysUntil(a.contratoFim);
   if (!a.arquivada && dc != null && dc <= alAta(a)) out.push({ tipo: 'arp', titulo: dc < 0 ? `Contrato ${a.contrato || ''} de ${tit} vencido` : `Contrato ${a.contrato || ''} de ${tit} vence em ${daysLabel(dc)}`, det: `Vencimento ${fmtDate(a.contratoFim)}`, dias: dc });
   state.servicos.filter(o => !o.arquivada && osConta(o)).forEach(o => {
@@ -322,6 +322,7 @@ function proximaOS() {
 }
 
 function osForm(id) {
+  if (!id && bloqueioVencida('ordem de serviço')) return;
   const o0 = id ? state.servicos.find(x => x.id === id) : null;
   const o = JSON.parse(JSON.stringify(o0 || normOS({ numero: proximaOS(), data: todayISO() })));
   const a = state.ata;

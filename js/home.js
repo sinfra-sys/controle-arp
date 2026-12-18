@@ -70,7 +70,7 @@ function tvSlides() {
   if (al.length) for (let i = 0; i < al.length; i += 6) slides.push({ t: `Alertas urgentes${al.length > 6 ? ` (${i / 6 + 1}/${Math.ceil(al.length / 6)})` : ''}`, h: `<div class="alerts tv-alerts">${al.slice(i, i + 6).map(u => alertaItem(u, true)).join('')}</div>` });
   if (lin.length) slides.push({ t: 'Saldo das atas', h: `<div class="tv-card">${legendaAtas}<div class="bars" style="margin-top:18px">${barrasAtas(lin)}</div></div>` });
   lin.slice(0, 8).forEach(({ s, c }) => {
-    const a = s.ata, vi = validInfo(a.vigenciaFim, alAta(a), true);
+    const a = s.ata, vi = ataVi(a);
     slides.push({ t: `${arpTitulo(a)}`, sub: `${a.objeto || ''}${a.fornecedor ? ' · ' + a.fornecedor : ''}`, h: `<div class="tv-grid4">${big('Registrado', fm(c.T.vc), `${s.itens.length} itens`)}${big('Empenhado', fm(c.T.ve), `${s.empenhos.length} NE`)}${big('Executado', fm(c.T.vx), `${s.ordens.length} OF`)}${big('Saldo livre', fm(c.T.vl), vi ? vi.txt : 'validade não informada', vi && vi.cls === 'bad' ? 'bad' : '')}</div>
       <div class="tv-card" style="margin-top:22px"><div class="bars">${c.itens.slice(0, 7).map(ci => { const base = Math.max(ci.contr, ci.emp) || 1; return `<div class="bar-row"><div class="top"><b>${ci.it.id}. ${esc(ci.it.nome)}</b><span>${fq(ci.livre)} ${esc(ci.it.unidade)} livres · <b style="color:var(--ink)">${fp(ci.emp / (ci.contr || 1))}</b></span></div><div class="stack"><i class="c-exe" style="width:${ci.exe / base * 100}%"></i><i class="c-emp" style="width:${ci.aexe / base * 100}%"></i></div></div>`; }).join('')}${c.itens.length > 7 ? `<div class="muted">+${c.itens.length - 7} item(ns)</div>` : ''}</div></div>` });
   });

@@ -64,11 +64,36 @@ function wireNavSearch(r) {
   };
   i.onkeydown = e => { if (e.key === 'Enter' && route() !== 'atas') location.hash = 'atas'; };
 }
+/* ---------------- celular: gaveta, barra inferior e abas da ata ---------------- */
+const abrirMenu = v => document.body.classList.toggle('nav-open', v ?? !document.body.classList.contains('nav-open'));
+function mobileNav(r) {
+  const ataR = !!ROUTES[r].ata, al = Store.ready ? todosAlertas() : [];
+  const alD = al.filter(u => u.tipo === 'demanda').length;
+  const tab = (href, icone, nome, on, badge, extra = '') => `<a href="${href}" class="${on ? 'on' : ''}" ${extra}><span class="ti">${ic(icone, 22)}${badge ? `<i>${badge}</i>` : ''}</span><span>${nome}</span></a>`;
+  $('#tabbar').innerHTML =
+    tab('#home', 'home', 'Início', r === 'home', al.length) +
+    tab('#atas', 'atas', 'Atas', r === 'atas') +
+    (state ? tab('#painel', 'painel', 'Ata aberta', ataR) : '') +
+    tab('#demandas', 'demandas', 'Demandas', r === 'demandas' || r === 'gantt', alD) +
+    `<button type="button" onclick="abrirMenu(true)"><span class="ti">${ic('menu', 22)}</span><span>Menu</span></button>`;
+  // abas horizontais com as páginas da ata aberta
+  const at = $('#ataTabs');
+  if (ataR && state) {
+    const sv = isServ();
+    const pags = sv ? ['painel', 'itens', 'empenhos', 'historico', 'config'] : ['painel', 'itens', 'empenhos', 'ordens', 'historico', 'config'];
+    const rot = { painel: 'Painel', itens: sv ? 'Serviços' : 'Itens', empenhos: sv ? 'Ordens de serviço' : 'Empenhos', ordens: 'OFs', historico: 'Histórico', config: 'Dados' };
+    at.innerHTML = pags.map(k => `<a href="#${k}" class="${k === r ? 'on' : ''}">${rot[k]}</a>`).join('');
+    at.hidden = false;
+    const on = $('a.on', at); on && on.scrollIntoView({ block: 'nearest', inline: 'center' });
+  } else { at.innerHTML = ''; at.hidden = true; }
+  $('#mbarTitle').textContent = ataR && state ? arpTitulo(state.ata) : ROUTES[r].nav || ROUTES[r].t;
+}
 function syncChip() {
   const ch = $('#syncChip');
   if (Store.mode === 'local') { ch.className = 'chip warn'; ch.innerHTML = `${ic('info', 13)} Dados só neste navegador`; ch.title = 'Configure o Firebase para compartilhar com a equipe (veja o README)'; }
   else if (!navigator.onLine) { ch.className = 'chip bad'; ch.innerHTML = `${ic('alert', 13)} Sem conexão — somente leitura`; ch.title = ''; }
   else { ch.className = 'chip good'; ch.innerHTML = `${ic('cloud', 13)} Nuvem · sincronizado`; ch.title = 'Alterações são gravadas na hora e aparecem para toda a equipe'; }
+  const ms = $('#mSync'); if (ms) { ms.className = 'm-sync ' + ch.className.replace('chip ', ''); ms.title = ch.textContent.trim(); }
 }
 function render() {
   if (!Store.ready) return;
@@ -80,16 +105,18 @@ function render() {
   if (r === 'tv') { renderTV(); return; }
   $('#nav').innerHTML = navHtml(r);
   wireNavSearch(r);
+  mobileNav(r);
   $('#pageTitle').textContent = ROUTES[r].t;
   const ata = !!ROUTES[r].ata;
+  document.body.classList.toggle('r-ata', ata);
   $('#btnUndo').style.display = $('#btnRedo').style.display = $('#btnExport').style.display = ata ? '' : 'none';
   $('#userBox').innerHTML = Store.mode === 'cloud' ? `${ic('user', 15)} <span>${esc(Store.nomeDe(Store.userEmail()))}</span><button class="icon-btn plain" title="Sair" onclick="Store.signOut()">${ic('logout', 15)}</button>` : `${ic('info', 15)} <span>Modo local</span>`;
   syncChip();
   let c = null;
   if (ata) {
     c = calc();
-    const a = state.ata, vi = validInfo(a.vigenciaFim, alAta(a), true);
-    $('#pageTitle').textContent = `${(isServ() && ROTULO_SERV[r]) || ROUTES[r].t} · ${arpTitulo(a)}`;
+    const a = state.ata, vi = ataVi(a);
+    $('#pageTitle').innerHTML = `${esc((isServ() && ROTULO_SERV[r]) || ROUTES[r].t)}<span class="pt-ata"> · ${esc(arpTitulo(a))}</span>`;
     $('#pageSub').innerHTML = `${esc(a.objeto)}${a.fornecedor ? ` · ${esc(a.fornecedor)}` : ''} · <span class="chip click ${vi ? vi.cls : 'warn'}" style="padding:1px 9px" onclick="ataValidadeForm()" title="Clique para alterar a vigência/validade da ARP">${ic('cal', 12)} ${vi ? 'ARP ' + vi.txt : 'informar validade da ARP'}</span>`;
     document.title = `${arpTitulo(a)} · Painel SUBINF/TJRR`;
     $('#btnUndo').disabled = !undoStack.length; $('#btnRedo').disabled = !redoStack.length;
@@ -115,6 +142,12 @@ closeModal = function () { _closeModal(); if (pendingRender) { pendingRender = f
   $('#btnUndo').innerHTML = ic('undo'); $('#btnRedo').innerHTML = ic('redo');
   $('#btnExport').innerHTML = `${ic('download', 16)} Exportar Excel`;
   $('#btnUndo').onclick = undo; $('#btnRedo').onclick = redo; $('#btnExport').onclick = exportXlsx;
+  // celular: abre/fecha a gaveta do menu
+  $('#btnMenu').innerHTML = ic('menu', 22); $('#btnMenu').onclick = () => abrirMenu(true);
+  $('#scrim').onclick = () => abrirMenu(false);
+  $('#nav').addEventListener('click', e => { if (e.target.closest('a')) abrirMenu(false); });
+  addEventListener('hashchange', () => abrirMenu(false));
+  addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('nav-open')) abrirMenu(false); });
   Store.normalizer('atas', (d, id) => normalizeState({ ...d, ataId: id }));
   Store.normalizer('demandas', (d, id) => normDemanda({ ...d, id }));
   Store.on((col, ids) => {
